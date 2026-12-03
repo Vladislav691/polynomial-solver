@@ -12,6 +12,7 @@
 #include "ResultFormatter.h"
 #include "SearchSettingsForm.h"
 
+
 namespace Project1
 {
     using namespace std;
@@ -35,6 +36,10 @@ namespace Project1
     protected:
         ~MyForm()
         {
+            if (inputErrors != nullptr)
+            {
+                delete inputErrors;
+            }
             if (components)
             {
                 delete components;
@@ -59,7 +64,7 @@ namespace Project1
         System::Windows::Forms::TextBox^ textBoxQuadraticB;
         System::Windows::Forms::Button^ buttonSolve;
         System::Windows::Forms::Button^ buttonReset;
-        System::Windows::Forms::Button^ buttonSearchSettings;
+
         System::Windows::Forms::Panel^ buttonHost;
         System::Windows::Forms::Label^ methodLabel;
         double searchLeft = 0;
@@ -89,10 +94,28 @@ namespace Project1
         System::Windows::Forms::TextBox^ textBoxQuarticD;
 
         System::Windows::Forms::Button^ buttonCompare;
-        System::Windows::Forms::Button^ buttonGraph;
+        Button^ buttonSearchSettings;
+        Label^ labelSearchSummary;
+        bool hasSearchSettings = false;
+        bool graphReady = false;
         System::Windows::Forms::FlowLayoutPanel^ panelActions;
         PolynomialSolver::UI::GraphPanel^ graphPanel;
-        bool hasSearchSettings = false;
+        Label^ labelMethodHint;
+        Label^ labelInputError;
+        Label^ labelCalculationStatus;
+        Label^ labelCoordinates;
+        FlowLayoutPanel^ graphSettings;
+        TextBox^ textBoxGraphLeft;
+        TextBox^ textBoxGraphRight;
+        TextBox^ textBoxGraphBottom;
+        TextBox^ textBoxGraphTop;
+        CheckBox^ checkBoxAutoY;
+        TableLayoutPanel^ graphHost;
+        ErrorProvider^ inputErrors;
+        bool updatingMethod = false;
+        bool hasCalculation = false;
+        bool graphRangeApplied = false;
+
         bool findAllRoots = false;
         int calculationNumber = 0;
         System::Windows::Forms::Panel^ panelFifth;
@@ -179,7 +202,6 @@ namespace Project1
             this->panelEquation = (gcnew System::Windows::Forms::Panel());
             this->panelEquationHost = (gcnew System::Windows::Forms::Panel());
             this->panelInterval = (gcnew System::Windows::Forms::Panel());
-            this->buttonSearchSettings = (gcnew System::Windows::Forms::Button());
             this->layoutResult = (gcnew System::Windows::Forms::TableLayoutPanel());
             this->buttonHost = (gcnew System::Windows::Forms::Panel());
             this->buttonReset = (gcnew System::Windows::Forms::Button());
@@ -197,38 +219,42 @@ namespace Project1
             this->layoutResult->SuspendLayout();
             this->buttonHost->SuspendLayout();
             this->SuspendLayout();
+            // 
+            // label1
+            // 
             this->label1->AutoSize = true;
-            this->label1->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                              9.75F,
-                                                              System::Drawing::FontStyle::Regular,
-                                                              System::Drawing::GraphicsUnit::Point,
-                                                              static_cast<System::Byte>(204)));
+            this->label1->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 9.75F, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label1->Location = System::Drawing::Point(0, 14);
             this->label1->Name = L"label1";
             this->label1->Size = System::Drawing::Size(193, 16);
             this->label1->TabIndex = 0;
             this->label1->Text = L"Введите степень уравнения";
+            // 
+            // comboBoxDegree
+            // 
             this->comboBoxDegree->DropDownStyle = System::Windows::Forms::ComboBoxStyle::DropDownList;
             this->comboBoxDegree->FormattingEnabled = true;
-            this->comboBoxDegree->Items->AddRange(
-                gcnew cli::array<System::Object ^>(5){L"1", L"2", L"3", L"4", L"5"});
+            this->comboBoxDegree->Items->AddRange(gcnew cli::array< System::Object^  >(5) { L"1", L"2", L"3", L"4", L"5" });
             this->comboBoxDegree->Location = System::Drawing::Point(220, 10);
             this->comboBoxDegree->Name = L"comboBoxDegree";
             this->comboBoxDegree->Size = System::Drawing::Size(138, 21);
             this->comboBoxDegree->TabIndex = 1;
-            this->comboBoxDegree->SelectedIndexChanged +=
-                gcnew System::EventHandler(this, &MyForm::comboBoxDegree_SelectedIndexChanged);
+            this->comboBoxDegree->SelectedIndexChanged += gcnew System::EventHandler(this, &MyForm::comboBoxDegree_SelectedIndexChanged);
+            // 
+            // label2
+            // 
             this->label2->Dock = System::Windows::Forms::DockStyle::Top;
-            this->label2->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                              9.75F,
-                                                              System::Drawing::FontStyle::Regular,
-                                                              System::Drawing::GraphicsUnit::Point,
-                                                              static_cast<System::Byte>(204)));
+            this->label2->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 9.75F, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label2->Location = System::Drawing::Point(0, 0);
             this->label2->Name = L"label2";
             this->label2->Size = System::Drawing::Size(941, 22);
             this->label2->TabIndex = 2;
             this->label2->Text = L"Реши уравнение вида:";
+            // 
+            // panelLinear
+            // 
             this->panelLinear->Controls->Add(this->label4);
             this->panelLinear->Controls->Add(this->label3);
             this->panelLinear->Controls->Add(this->textBoxLinearB);
@@ -239,36 +265,45 @@ namespace Project1
             this->panelLinear->Size = System::Drawing::Size(941, 0);
             this->panelLinear->TabIndex = 3;
             this->panelLinear->Visible = false;
+            // 
+            // label4
+            // 
             this->label4->AutoSize = true;
-            this->label4->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                              12,
-                                                              System::Drawing::FontStyle::Regular,
-                                                              System::Drawing::GraphicsUnit::Point,
-                                                              static_cast<System::Byte>(204)));
+            this->label4->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label4->Location = System::Drawing::Point(118, 10);
             this->label4->Name = L"label4";
             this->label4->Size = System::Drawing::Size(35, 20);
             this->label4->TabIndex = 3;
             this->label4->Text = L"=  0";
+            // 
+            // label3
+            // 
             this->label3->AutoSize = true;
-            this->label3->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                              12,
-                                                              System::Drawing::FontStyle::Regular,
-                                                              System::Drawing::GraphicsUnit::Point,
-                                                              static_cast<System::Byte>(204)));
+            this->label3->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label3->Location = System::Drawing::Point(47, 10);
             this->label3->Name = L"label3";
             this->label3->Size = System::Drawing::Size(29, 20);
             this->label3->TabIndex = 2;
             this->label3->Text = L"x +";
+            // 
+            // textBoxLinearB
+            // 
             this->textBoxLinearB->Location = System::Drawing::Point(77, 10);
             this->textBoxLinearB->Name = L"textBoxLinearB";
             this->textBoxLinearB->Size = System::Drawing::Size(33, 20);
             this->textBoxLinearB->TabIndex = 1;
+            // 
+            // textBoxLinearA
+            // 
             this->textBoxLinearA->Location = System::Drawing::Point(11, 10);
             this->textBoxLinearA->Name = L"textBoxLinearA";
             this->textBoxLinearA->Size = System::Drawing::Size(33, 20);
             this->textBoxLinearA->TabIndex = 0;
+            // 
+            // panelQuadratic
+            // 
             this->panelQuadratic->Controls->Add(this->label7);
             this->panelQuadratic->Controls->Add(this->textBoxQuadraticA);
             this->panelQuadratic->Controls->Add(this->label5);
@@ -281,57 +316,66 @@ namespace Project1
             this->panelQuadratic->Size = System::Drawing::Size(941, 0);
             this->panelQuadratic->TabIndex = 4;
             this->panelQuadratic->Visible = false;
+            // 
+            // label7
+            // 
             this->label7->AutoSize = true;
-            this->label7->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                              12,
-                                                              System::Drawing::FontStyle::Regular,
-                                                              System::Drawing::GraphicsUnit::Point,
-                                                              static_cast<System::Byte>(204)));
+            this->label7->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label7->Location = System::Drawing::Point(47, 14);
             this->label7->Name = L"label7";
             this->label7->Size = System::Drawing::Size(34, 20);
             this->label7->TabIndex = 9;
             this->label7->Text = L"x² +";
+            // 
+            // textBoxQuadraticA
+            // 
             this->textBoxQuadraticA->Location = System::Drawing::Point(11, 14);
             this->textBoxQuadraticA->Name = L"textBoxQuadraticA";
             this->textBoxQuadraticA->Size = System::Drawing::Size(33, 20);
             this->textBoxQuadraticA->TabIndex = 8;
+            // 
+            // label5
+            // 
             this->label5->AutoSize = true;
-            this->label5->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                              12,
-                                                              System::Drawing::FontStyle::Regular,
-                                                              System::Drawing::GraphicsUnit::Point,
-                                                              static_cast<System::Byte>(204)));
+            this->label5->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label5->Location = System::Drawing::Point(215, 14);
             this->label5->Name = L"label5";
             this->label5->Size = System::Drawing::Size(35, 20);
             this->label5->TabIndex = 7;
             this->label5->Text = L"=  0";
+            // 
+            // textBoxQuadraticC
+            // 
             this->textBoxQuadraticC->Location = System::Drawing::Point(170, 14);
             this->textBoxQuadraticC->Name = L"textBoxQuadraticC";
             this->textBoxQuadraticC->Size = System::Drawing::Size(39, 20);
             this->textBoxQuadraticC->TabIndex = 5;
+            // 
+            // label6
+            // 
             this->label6->AutoSize = true;
-            this->label6->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                              12,
-                                                              System::Drawing::FontStyle::Regular,
-                                                              System::Drawing::GraphicsUnit::Point,
-                                                              static_cast<System::Byte>(204)));
+            this->label6->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label6->Location = System::Drawing::Point(141, 14);
             this->label6->Name = L"label6";
             this->label6->Size = System::Drawing::Size(29, 20);
             this->label6->TabIndex = 6;
             this->label6->Text = L"x +";
+            // 
+            // textBoxQuadraticB
+            // 
             this->textBoxQuadraticB->Location = System::Drawing::Point(93, 14);
             this->textBoxQuadraticB->Name = L"textBoxQuadraticB";
             this->textBoxQuadraticB->Size = System::Drawing::Size(45, 20);
             this->textBoxQuadraticB->TabIndex = 4;
+            // 
+            // buttonSolve
+            // 
             this->buttonSolve->Dock = System::Windows::Forms::DockStyle::Fill;
-            this->buttonSolve->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                                   11.25F,
-                                                                   System::Drawing::FontStyle::Regular,
-                                                                   System::Drawing::GraphicsUnit::Point,
-                                                                   static_cast<System::Byte>(204)));
+            this->buttonSolve->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 11.25F, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->buttonSolve->Location = System::Drawing::Point(0, 0);
             this->buttonSolve->Name = L"buttonSolve";
             this->buttonSolve->Size = System::Drawing::Size(94, 36);
@@ -339,21 +383,24 @@ namespace Project1
             this->buttonSolve->Text = L"Решить";
             this->buttonSolve->UseVisualStyleBackColor = true;
             this->buttonSolve->Click += gcnew System::EventHandler(this, &MyForm::buttonSolve_Click);
-            this->richTextBoxHistory->ReadOnly = true;
+            // 
+            // richTextBoxHistory
+            // 
             this->richTextBoxHistory->BackColor = System::Drawing::Color::White;
             this->richTextBoxHistory->DetectUrls = false;
             this->richTextBoxHistory->Dock = System::Windows::Forms::DockStyle::Fill;
-            this->richTextBoxHistory->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                                   10,
-                                                                   System::Drawing::FontStyle::Regular,
-                                                                   System::Drawing::GraphicsUnit::Point,
-                                                                   static_cast<System::Byte>(204)));
+            this->richTextBoxHistory->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 10, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->richTextBoxHistory->Location = System::Drawing::Point(118, 6);
             this->richTextBoxHistory->Margin = System::Windows::Forms::Padding(8, 6, 0, 8);
             this->richTextBoxHistory->Name = L"richTextBoxHistory";
+            this->richTextBoxHistory->ReadOnly = true;
             this->richTextBoxHistory->Size = System::Drawing::Size(823, 28);
             this->richTextBoxHistory->TabIndex = 6;
             this->richTextBoxHistory->Text = L"";
+            // 
+            // panelCube
+            // 
             this->panelCube->Controls->Add(this->label11);
             this->panelCube->Controls->Add(this->textBoxCubeA);
             this->panelCube->Controls->Add(this->label8);
@@ -368,66 +415,81 @@ namespace Project1
             this->panelCube->Size = System::Drawing::Size(941, 0);
             this->panelCube->TabIndex = 10;
             this->panelCube->Visible = false;
+            // 
+            // label11
+            // 
             this->label11->AutoSize = true;
-            this->label11->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                               12,
-                                                               System::Drawing::FontStyle::Regular,
-                                                               System::Drawing::GraphicsUnit::Point,
-                                                               static_cast<System::Byte>(204)));
+            this->label11->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label11->Location = System::Drawing::Point(41, 14);
             this->label11->Name = L"label11";
             this->label11->Size = System::Drawing::Size(34, 20);
             this->label11->TabIndex = 11;
             this->label11->Text = L"x³ +";
+            // 
+            // textBoxCubeA
+            // 
             this->textBoxCubeA->Location = System::Drawing::Point(5, 14);
             this->textBoxCubeA->Name = L"textBoxCubeA";
             this->textBoxCubeA->Size = System::Drawing::Size(33, 20);
             this->textBoxCubeA->TabIndex = 10;
+            // 
+            // label8
+            // 
             this->label8->AutoSize = true;
-            this->label8->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                              12,
-                                                              System::Drawing::FontStyle::Regular,
-                                                              System::Drawing::GraphicsUnit::Point,
-                                                              static_cast<System::Byte>(204)));
+            this->label8->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label8->Location = System::Drawing::Point(128, 14);
             this->label8->Name = L"label8";
             this->label8->Size = System::Drawing::Size(34, 20);
             this->label8->TabIndex = 9;
             this->label8->Text = L"x² +";
+            // 
+            // textBoxCubeB
+            // 
             this->textBoxCubeB->Location = System::Drawing::Point(92, 14);
             this->textBoxCubeB->Name = L"textBoxCubeB";
             this->textBoxCubeB->Size = System::Drawing::Size(33, 20);
             this->textBoxCubeB->TabIndex = 8;
+            // 
+            // label9
+            // 
             this->label9->AutoSize = true;
-            this->label9->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                              12,
-                                                              System::Drawing::FontStyle::Regular,
-                                                              System::Drawing::GraphicsUnit::Point,
-                                                              static_cast<System::Byte>(204)));
+            this->label9->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label9->Location = System::Drawing::Point(296, 14);
             this->label9->Name = L"label9";
             this->label9->Size = System::Drawing::Size(35, 20);
             this->label9->TabIndex = 7;
             this->label9->Text = L"=  0";
+            // 
+            // textBoxCubeD
+            // 
             this->textBoxCubeD->Location = System::Drawing::Point(251, 14);
             this->textBoxCubeD->Name = L"textBoxCubeD";
             this->textBoxCubeD->Size = System::Drawing::Size(39, 20);
             this->textBoxCubeD->TabIndex = 5;
+            // 
+            // label10
+            // 
             this->label10->AutoSize = true;
-            this->label10->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                               12,
-                                                               System::Drawing::FontStyle::Regular,
-                                                               System::Drawing::GraphicsUnit::Point,
-                                                               static_cast<System::Byte>(204)));
+            this->label10->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label10->Location = System::Drawing::Point(222, 14);
             this->label10->Name = L"label10";
             this->label10->Size = System::Drawing::Size(29, 20);
             this->label10->TabIndex = 6;
             this->label10->Text = L"x +";
+            // 
+            // textBoxCubeC
+            // 
             this->textBoxCubeC->Location = System::Drawing::Point(174, 14);
             this->textBoxCubeC->Name = L"textBoxCubeC";
             this->textBoxCubeC->Size = System::Drawing::Size(45, 20);
             this->textBoxCubeC->TabIndex = 4;
+            // 
+            // panelQuartic
+            // 
             this->panelQuartic->Controls->Add(this->label16);
             this->panelQuartic->Controls->Add(this->label12);
             this->panelQuartic->Controls->Add(this->textBoxQuarticA);
@@ -444,81 +506,99 @@ namespace Project1
             this->panelQuartic->Size = System::Drawing::Size(941, 0);
             this->panelQuartic->TabIndex = 12;
             this->panelQuartic->Visible = false;
+            // 
+            // label16
+            // 
             this->label16->AutoSize = true;
-            this->label16->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                               12,
-                                                               System::Drawing::FontStyle::Regular,
-                                                               System::Drawing::GraphicsUnit::Point,
-                                                               static_cast<System::Byte>(204)));
+            this->label16->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label16->Location = System::Drawing::Point(41, 14);
             this->label16->Name = L"label16";
             this->label16->Size = System::Drawing::Size(34, 20);
             this->label16->TabIndex = 13;
             this->label16->Text = L"x⁴ +";
+            // 
+            // label12
+            // 
             this->label12->AutoSize = true;
-            this->label12->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                               12,
-                                                               System::Drawing::FontStyle::Regular,
-                                                               System::Drawing::GraphicsUnit::Point,
-                                                               static_cast<System::Byte>(204)));
+            this->label12->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label12->Location = System::Drawing::Point(129, 14);
             this->label12->Name = L"label12";
             this->label12->Size = System::Drawing::Size(34, 20);
             this->label12->TabIndex = 11;
             this->label12->Text = L"x³ +";
+            // 
+            // textBoxQuarticA
+            // 
             this->textBoxQuarticA->Location = System::Drawing::Point(5, 14);
             this->textBoxQuarticA->Name = L"textBoxQuarticA";
             this->textBoxQuarticA->Size = System::Drawing::Size(33, 20);
             this->textBoxQuarticA->TabIndex = 12;
+            // 
+            // textBoxQuarticB
+            // 
             this->textBoxQuarticB->Location = System::Drawing::Point(93, 14);
             this->textBoxQuarticB->Name = L"textBoxQuarticB";
             this->textBoxQuarticB->Size = System::Drawing::Size(33, 20);
             this->textBoxQuarticB->TabIndex = 10;
+            // 
+            // label13
+            // 
             this->label13->AutoSize = true;
-            this->label13->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                               12,
-                                                               System::Drawing::FontStyle::Regular,
-                                                               System::Drawing::GraphicsUnit::Point,
-                                                               static_cast<System::Byte>(204)));
+            this->label13->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label13->Location = System::Drawing::Point(216, 14);
             this->label13->Name = L"label13";
             this->label13->Size = System::Drawing::Size(34, 20);
             this->label13->TabIndex = 9;
             this->label13->Text = L"x² +";
+            // 
+            // textBoxQuarticC
+            // 
             this->textBoxQuarticC->Location = System::Drawing::Point(180, 14);
             this->textBoxQuarticC->Name = L"textBoxQuarticC";
             this->textBoxQuarticC->Size = System::Drawing::Size(33, 20);
             this->textBoxQuarticC->TabIndex = 8;
+            // 
+            // label14
+            // 
             this->label14->AutoSize = true;
-            this->label14->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                               12,
-                                                               System::Drawing::FontStyle::Regular,
-                                                               System::Drawing::GraphicsUnit::Point,
-                                                               static_cast<System::Byte>(204)));
+            this->label14->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label14->Location = System::Drawing::Point(384, 14);
             this->label14->Name = L"label14";
             this->label14->Size = System::Drawing::Size(35, 20);
             this->label14->TabIndex = 7;
             this->label14->Text = L"=  0";
+            // 
+            // textBoxQuarticE
+            // 
             this->textBoxQuarticE->Location = System::Drawing::Point(339, 14);
             this->textBoxQuarticE->Name = L"textBoxQuarticE";
             this->textBoxQuarticE->Size = System::Drawing::Size(39, 20);
             this->textBoxQuarticE->TabIndex = 5;
+            // 
+            // label15
+            // 
             this->label15->AutoSize = true;
-            this->label15->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                               12,
-                                                               System::Drawing::FontStyle::Regular,
-                                                               System::Drawing::GraphicsUnit::Point,
-                                                               static_cast<System::Byte>(204)));
+            this->label15->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label15->Location = System::Drawing::Point(310, 14);
             this->label15->Name = L"label15";
             this->label15->Size = System::Drawing::Size(29, 20);
             this->label15->TabIndex = 6;
             this->label15->Text = L"x +";
+            // 
+            // textBoxQuarticD
+            // 
             this->textBoxQuarticD->Location = System::Drawing::Point(262, 14);
             this->textBoxQuarticD->Name = L"textBoxQuarticD";
             this->textBoxQuarticD->Size = System::Drawing::Size(45, 20);
             this->textBoxQuarticD->TabIndex = 4;
+            // 
+            // panelFifth
+            // 
             this->panelFifth->Controls->Add(this->label22);
             this->panelFifth->Controls->Add(this->textBoxFifthA);
             this->panelFifth->Controls->Add(this->label17);
@@ -537,99 +617,120 @@ namespace Project1
             this->panelFifth->Size = System::Drawing::Size(941, 0);
             this->panelFifth->TabIndex = 14;
             this->panelFifth->Visible = false;
+            // 
+            // label22
+            // 
             this->label22->AutoSize = true;
-            this->label22->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                               12,
-                                                               System::Drawing::FontStyle::Regular,
-                                                               System::Drawing::GraphicsUnit::Point,
-                                                               static_cast<System::Byte>(204)));
+            this->label22->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label22->Location = System::Drawing::Point(43, 14);
             this->label22->Name = L"label22";
             this->label22->Size = System::Drawing::Size(34, 20);
             this->label22->TabIndex = 15;
             this->label22->Text = L"x⁵ +";
+            // 
+            // textBoxFifthA
+            // 
             this->textBoxFifthA->Location = System::Drawing::Point(7, 14);
             this->textBoxFifthA->Name = L"textBoxFifthA";
             this->textBoxFifthA->Size = System::Drawing::Size(33, 20);
             this->textBoxFifthA->TabIndex = 14;
+            // 
+            // label17
+            // 
             this->label17->AutoSize = true;
-            this->label17->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                               12,
-                                                               System::Drawing::FontStyle::Regular,
-                                                               System::Drawing::GraphicsUnit::Point,
-                                                               static_cast<System::Byte>(204)));
+            this->label17->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label17->Location = System::Drawing::Point(126, 14);
             this->label17->Name = L"label17";
             this->label17->Size = System::Drawing::Size(34, 20);
             this->label17->TabIndex = 13;
             this->label17->Text = L"x⁴ +";
+            // 
+            // label18
+            // 
             this->label18->AutoSize = true;
-            this->label18->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                               12,
-                                                               System::Drawing::FontStyle::Regular,
-                                                               System::Drawing::GraphicsUnit::Point,
-                                                               static_cast<System::Byte>(204)));
+            this->label18->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label18->Location = System::Drawing::Point(214, 14);
             this->label18->Name = L"label18";
             this->label18->Size = System::Drawing::Size(34, 20);
             this->label18->TabIndex = 11;
             this->label18->Text = L"x³ +";
+            // 
+            // textBoxFifthB
+            // 
             this->textBoxFifthB->Location = System::Drawing::Point(90, 14);
             this->textBoxFifthB->Name = L"textBoxFifthB";
             this->textBoxFifthB->Size = System::Drawing::Size(33, 20);
             this->textBoxFifthB->TabIndex = 12;
+            // 
+            // textBoxFifthC
+            // 
             this->textBoxFifthC->Location = System::Drawing::Point(178, 14);
             this->textBoxFifthC->Name = L"textBoxFifthC";
             this->textBoxFifthC->Size = System::Drawing::Size(33, 20);
             this->textBoxFifthC->TabIndex = 10;
+            // 
+            // label19
+            // 
             this->label19->AutoSize = true;
-            this->label19->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                               12,
-                                                               System::Drawing::FontStyle::Regular,
-                                                               System::Drawing::GraphicsUnit::Point,
-                                                               static_cast<System::Byte>(204)));
+            this->label19->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label19->Location = System::Drawing::Point(301, 14);
             this->label19->Name = L"label19";
             this->label19->Size = System::Drawing::Size(34, 20);
             this->label19->TabIndex = 9;
             this->label19->Text = L"x² +";
+            // 
+            // textBoxFifthD
+            // 
             this->textBoxFifthD->Location = System::Drawing::Point(265, 14);
             this->textBoxFifthD->Name = L"textBoxFifthD";
             this->textBoxFifthD->Size = System::Drawing::Size(33, 20);
             this->textBoxFifthD->TabIndex = 8;
+            // 
+            // label20
+            // 
             this->label20->AutoSize = true;
-            this->label20->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                               12,
-                                                               System::Drawing::FontStyle::Regular,
-                                                               System::Drawing::GraphicsUnit::Point,
-                                                               static_cast<System::Byte>(204)));
+            this->label20->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label20->Location = System::Drawing::Point(469, 14);
             this->label20->Name = L"label20";
             this->label20->Size = System::Drawing::Size(35, 20);
             this->label20->TabIndex = 7;
             this->label20->Text = L"=  0";
+            // 
+            // textBoxFifthF
+            // 
             this->textBoxFifthF->Location = System::Drawing::Point(424, 14);
             this->textBoxFifthF->Name = L"textBoxFifthF";
             this->textBoxFifthF->Size = System::Drawing::Size(39, 20);
             this->textBoxFifthF->TabIndex = 5;
+            // 
+            // label21
+            // 
             this->label21->AutoSize = true;
-            this->label21->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
-                                                               12,
-                                                               System::Drawing::FontStyle::Regular,
-                                                               System::Drawing::GraphicsUnit::Point,
-                                                               static_cast<System::Byte>(204)));
+            this->label21->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 12, System::Drawing::FontStyle::Regular, System::Drawing::GraphicsUnit::Point,
+                static_cast<System::Byte>(204)));
             this->label21->Location = System::Drawing::Point(395, 14);
             this->label21->Name = L"label21";
             this->label21->Size = System::Drawing::Size(29, 20);
             this->label21->TabIndex = 6;
             this->label21->Text = L"x +";
+            // 
+            // textBoxFifthE
+            // 
             this->textBoxFifthE->Location = System::Drawing::Point(347, 14);
             this->textBoxFifthE->Name = L"textBoxFifthE";
             this->textBoxFifthE->Size = System::Drawing::Size(45, 20);
             this->textBoxFifthE->TabIndex = 4;
+            // 
+            // tableLayoutPanel1
+            // 
             this->tableLayoutPanel1->ColumnCount = 1;
-            this->tableLayoutPanel1->ColumnStyles->Add(
-                (gcnew System::Windows::Forms::ColumnStyle(System::Windows::Forms::SizeType::Percent, 100)));
+            this->tableLayoutPanel1->ColumnStyles->Add((gcnew System::Windows::Forms::ColumnStyle(System::Windows::Forms::SizeType::Percent,
+                100)));
             this->tableLayoutPanel1->Controls->Add(this->panelSelection, 0, 0);
             this->tableLayoutPanel1->Controls->Add(this->panelEquation, 0, 1);
             this->tableLayoutPanel1->Controls->Add(this->layoutResult, 0, 2);
@@ -640,15 +741,15 @@ namespace Project1
             this->tableLayoutPanel1->Name = L"tableLayoutPanel1";
             this->tableLayoutPanel1->Padding = System::Windows::Forms::Padding(16);
             this->tableLayoutPanel1->RowCount = 4;
-            this->tableLayoutPanel1->RowStyles->Add(
-                (gcnew System::Windows::Forms::RowStyle(System::Windows::Forms::SizeType::Absolute, 48)));
-            this->tableLayoutPanel1->RowStyles->Add(
-                (gcnew System::Windows::Forms::RowStyle(System::Windows::Forms::SizeType::Absolute, 76)));
+            this->tableLayoutPanel1->RowStyles->Add((gcnew System::Windows::Forms::RowStyle(System::Windows::Forms::SizeType::Absolute, 48)));
+            this->tableLayoutPanel1->RowStyles->Add((gcnew System::Windows::Forms::RowStyle(System::Windows::Forms::SizeType::Absolute, 76)));
             this->tableLayoutPanel1->RowStyles->Add((gcnew System::Windows::Forms::RowStyle()));
-            this->tableLayoutPanel1->RowStyles->Add(
-                (gcnew System::Windows::Forms::RowStyle(System::Windows::Forms::SizeType::Percent, 100)));
+            this->tableLayoutPanel1->RowStyles->Add((gcnew System::Windows::Forms::RowStyle(System::Windows::Forms::SizeType::Percent, 100)));
             this->tableLayoutPanel1->Size = System::Drawing::Size(979, 561);
             this->tableLayoutPanel1->TabIndex = 0;
+            // 
+            // panelSelection
+            // 
             this->panelSelection->Controls->Add(this->comboBoxMethod);
             this->panelSelection->Controls->Add(this->label1);
             this->panelSelection->Controls->Add(this->comboBoxDegree);
@@ -658,23 +759,30 @@ namespace Project1
             this->panelSelection->Name = L"panelSelection";
             this->panelSelection->Size = System::Drawing::Size(941, 42);
             this->panelSelection->TabIndex = 0;
+            // 
+            // comboBoxMethod
+            // 
             this->comboBoxMethod->DropDownStyle = System::Windows::Forms::ComboBoxStyle::DropDownList;
             this->comboBoxMethod->FormattingEnabled = true;
-            this->comboBoxMethod->Items->AddRange(
-                gcnew cli::array<System::Object ^>(2){L"Аналитический", L"Численный"});
+            this->comboBoxMethod->Items->AddRange(gcnew cli::array< System::Object^  >(2) { L"Аналитический", L"Численный" });
             this->comboBoxMethod->Location = System::Drawing::Point(435, 10);
             this->comboBoxMethod->Name = L"comboBoxMethod";
             this->comboBoxMethod->Size = System::Drawing::Size(170, 21);
             this->comboBoxMethod->TabIndex = 4;
             this->comboBoxMethod->Visible = false;
-            this->comboBoxMethod->SelectedIndexChanged +=
-                gcnew System::EventHandler(this, &MyForm::comboBoxMethod_SelectedIndexChanged);
+            this->comboBoxMethod->SelectedIndexChanged += gcnew System::EventHandler(this, &MyForm::comboBoxMethod_SelectedIndexChanged);
+            // 
+            // methodLabel
+            // 
             this->methodLabel->AutoSize = true;
             this->methodLabel->Location = System::Drawing::Point(375, 14);
             this->methodLabel->Name = L"methodLabel";
             this->methodLabel->Size = System::Drawing::Size(42, 13);
             this->methodLabel->TabIndex = 5;
             this->methodLabel->Text = L"Метод:";
+            // 
+            // panelEquation
+            // 
             this->panelEquation->Controls->Add(this->panelEquationHost);
             this->panelEquation->Controls->Add(this->label2);
             this->panelEquation->Controls->Add(this->panelInterval);
@@ -683,6 +791,9 @@ namespace Project1
             this->panelEquation->Name = L"panelEquation";
             this->panelEquation->Size = System::Drawing::Size(941, 70);
             this->panelEquation->TabIndex = 1;
+            // 
+            // panelEquationHost
+            // 
             this->panelEquationHost->Controls->Add(this->panelLinear);
             this->panelEquationHost->Controls->Add(this->panelQuadratic);
             this->panelEquationHost->Controls->Add(this->panelCube);
@@ -693,28 +804,26 @@ namespace Project1
             this->panelEquationHost->Name = L"panelEquationHost";
             this->panelEquationHost->Size = System::Drawing::Size(941, 0);
             this->panelEquationHost->TabIndex = 0;
-            this->panelInterval->Controls->Add(this->buttonSearchSettings);
+            // 
+            // panelInterval
+            // 
             this->panelInterval->Dock = System::Windows::Forms::DockStyle::Bottom;
             this->panelInterval->Location = System::Drawing::Point(0, 14);
             this->panelInterval->Name = L"panelInterval";
             this->panelInterval->Size = System::Drawing::Size(941, 56);
             this->panelInterval->TabIndex = 3;
-            this->buttonSearchSettings->Location = System::Drawing::Point(3, 10);
-            this->buttonSearchSettings->Name = L"buttonSearchSettings";
-            this->buttonSearchSettings->Size = System::Drawing::Size(160, 30);
-            this->buttonSearchSettings->TabIndex = 0;
-            this->buttonSearchSettings->Text = L"Настройки поиска";
-            this->buttonSearchSettings->Click +=
-                gcnew System::EventHandler(this, &MyForm::buttonSearchSettings_Click);
+            // 
+            // 
+            // 
+            // layoutResult
+            // 
             this->layoutResult->AutoSize = true;
             this->layoutResult->AutoSizeMode = System::Windows::Forms::AutoSizeMode::GrowAndShrink;
             this->layoutResult->ColumnCount = 2;
-            this->layoutResult->ColumnStyles->Add(
-                (gcnew System::Windows::Forms::ColumnStyle(System::Windows::Forms::SizeType::Absolute, 110)));
-            this->layoutResult->ColumnStyles->Add(
-                (gcnew System::Windows::Forms::ColumnStyle(System::Windows::Forms::SizeType::Percent, 100)));
+            this->layoutResult->ColumnStyles->Add((gcnew System::Windows::Forms::ColumnStyle(System::Windows::Forms::SizeType::Absolute,
+                110)));
+            this->layoutResult->ColumnStyles->Add((gcnew System::Windows::Forms::ColumnStyle(System::Windows::Forms::SizeType::Percent, 100)));
             this->layoutResult->Controls->Add(this->buttonHost, 0, 0);
-
             this->layoutResult->Dock = System::Windows::Forms::DockStyle::Top;
             this->layoutResult->Location = System::Drawing::Point(19, 143);
             this->layoutResult->Name = L"layoutResult";
@@ -722,12 +831,18 @@ namespace Project1
             this->layoutResult->RowStyles->Add((gcnew System::Windows::Forms::RowStyle()));
             this->layoutResult->Size = System::Drawing::Size(941, 42);
             this->layoutResult->TabIndex = 2;
+            // 
+            // buttonHost
+            // 
             this->buttonHost->Controls->Add(this->buttonSolve);
             this->buttonHost->Controls->Add(this->buttonReset);
             this->buttonHost->Location = System::Drawing::Point(3, 3);
             this->buttonHost->Name = L"buttonHost";
             this->buttonHost->Size = System::Drawing::Size(94, 36);
             this->buttonHost->TabIndex = 0;
+            // 
+            // buttonReset
+            // 
             this->buttonReset->Dock = System::Windows::Forms::DockStyle::Fill;
             this->buttonReset->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif", 11.25F));
             this->buttonReset->Location = System::Drawing::Point(0, 0);
@@ -736,12 +851,18 @@ namespace Project1
             this->buttonReset->TabIndex = 6;
             this->buttonReset->Text = L"Сбросить";
             this->buttonReset->Click += gcnew System::EventHandler(this, &MyForm::buttonReset_Click);
+            // 
+            // panelHistory
+            // 
             this->panelHistory->Dock = System::Windows::Forms::DockStyle::Fill;
             this->panelHistory->Location = System::Drawing::Point(19, 191);
             this->panelHistory->MinimumSize = System::Drawing::Size(0, 180);
             this->panelHistory->Name = L"panelHistory";
             this->panelHistory->Size = System::Drawing::Size(941, 351);
             this->panelHistory->TabIndex = 3;
+            // 
+            // MyForm
+            // 
             this->AcceptButton = this->buttonSolve;
             this->AutoScaleDimensions = System::Drawing::SizeF(6, 13);
             this->AutoScaleMode = System::Windows::Forms::AutoScaleMode::Font;
@@ -768,15 +889,209 @@ namespace Project1
             this->panelEquationHost->ResumeLayout(false);
             this->panelInterval->ResumeLayout(false);
             this->layoutResult->ResumeLayout(false);
-            this->layoutResult->PerformLayout();
             this->buttonHost->ResumeLayout(false);
             this->ResumeLayout(false);
+
         }
 
 #pragma endregion
     private:
+        Label^ AddLabel(Control^ parent, String^ text, int x, int y)
+        {
+            Label^ label = gcnew Label();
+            label->Text = text;
+            label->AutoSize = true;
+            label->Location = Point(x, y);
+            parent->Controls->Add(label);
+            return label;
+        }
+
+        TextBox^ AddField(Control^ parent, String^ name, String^ text, int width)
+        {
+            TextBox^ field = gcnew TextBox();
+            field->Name = name;
+            field->Text = text;
+            field->Width = width;
+            parent->Controls->Add(field);
+            return field;
+        }
+
+        Button^ AddButton(Control^ parent, String^ text, String^ name, int width)
+        {
+            Button^ button = gcnew Button();
+            button->Name = name;
+            button->Text = text;
+            button->Size = Drawing::Size(width, 28);
+            parent->Controls->Add(button);
+            return button;
+        }
+
+        bool CheckNumber(TextBox^ field, double% value)
+        {
+            String^ text = field->Text->Trim()->Replace(L',', L'.');
+            bool valid = Double::TryParse(text, NumberStyles::Float, CultureInfo::InvariantCulture, value) &&
+                !Double::IsNaN(value) && !Double::IsInfinity(value);
+            field->BackColor = valid ? Color::White : Color::MistyRose;
+            inputErrors->SetError(field, valid ? L"" : L"Введите число");
+            return valid;
+        }
+
+        void InitializeSearchControls()
+        {
+            panelInterval->Height = 46;
+            buttonSearchSettings = AddButton(panelInterval, L"Настройки поиска корней", L"buttonSearchSettings", 185);
+            buttonSearchSettings->Location = Point(3, 7);
+            buttonSearchSettings->Click += gcnew EventHandler(this, &MyForm::SearchSettings_Click);
+            labelSearchSummary = AddLabel(panelInterval, L"Интервал поиска не задан", 200, 14);
+            labelSearchSummary->ForeColor = Color::DimGray;
+        }
+
+        System::Void SearchSettings_Click(Object^, EventArgs^)
+        {
+            SearchSettingsForm^ dialog = gcnew SearchSettingsForm();
+            try
+            {
+                if (hasSearchSettings)
+                {
+                    dialog->SetValues(searchLeft, searchRight, searchAccuracy, findAllRoots);
+                }
+                if (dialog->ShowDialog(this) == Windows::Forms::DialogResult::OK)
+                {
+                    searchLeft = dialog->LeftBoundary;
+                    searchRight = dialog->RightBoundary;
+                    searchAccuracy = dialog->Accuracy;
+                    findAllRoots = dialog->FindAll;
+                    hasSearchSettings = true;
+                    labelSearchSummary->Text = String::Format(L"Интервал: [{0:G6}; {1:G6}], точность: {2:G6}",
+                                                              searchLeft, searchRight, searchAccuracy);
+                    SetSolutionLocked(false);
+                    if (hasCalculation)
+                    {
+                        labelCalculationStatus->Text = L"Настройки поиска изменены — пересчитайте корни";
+                    }
+                }
+            }
+            finally
+            {
+                delete dialog;
+            }
+        }
+
+        void InitializeGraphSettings()
+        {
+            graphSettings = gcnew FlowLayoutPanel();
+            graphSettings->Name = L"graphSettings";
+            graphSettings->Dock = DockStyle::Fill;
+            graphSettings->Visible = false;
+            graphHost->Controls->Add(graphSettings, 0, 1);
+            AddLabel(graphSettings, L"X: от", 0, 0);
+            textBoxGraphLeft = AddField(graphSettings, L"textBoxGraphLeft", L"-5", 55);
+            AddLabel(graphSettings, L"до", 0, 0);
+            textBoxGraphRight = AddField(graphSettings, L"textBoxGraphRight", L"5", 55);
+            AddLabel(graphSettings, L"Y: от", 0, 0);
+            textBoxGraphBottom = AddField(graphSettings, L"textBoxGraphBottom", L"-5", 55);
+            AddLabel(graphSettings, L"до", 0, 0);
+            textBoxGraphTop = AddField(graphSettings, L"textBoxGraphTop", L"5", 55);
+            checkBoxAutoY = gcnew CheckBox();
+            checkBoxAutoY->Name = L"checkBoxAutoY";
+            checkBoxAutoY->Text = L"Подбирать Y автоматически";
+            checkBoxAutoY->AutoSize = true;
+            checkBoxAutoY->Checked = true;
+            graphSettings->Controls->Add(checkBoxAutoY);
+            graphSettings->SetFlowBreak(textBoxGraphTop, true);
+            checkBoxAutoY->CheckedChanged += gcnew EventHandler(this, &MyForm::AutoY_Changed);
+            textBoxGraphBottom->Enabled = false;
+            textBoxGraphTop->Enabled = false;
+            AddButton(graphSettings, L"Применить", L"buttonApplyGraph", 85)->Click += gcnew EventHandler(this, &MyForm::ApplyGraph_Click);
+            for each (TextBox^ field in gcnew cli::array<TextBox^>{textBoxGraphLeft, textBoxGraphRight, textBoxGraphBottom, textBoxGraphTop})
+            {
+                field->TextChanged += gcnew EventHandler(this, &MyForm::GraphRange_Changed);
+            }
+        }
+
+        System::Void GraphRange_Changed(Object^ sender, EventArgs^)
+        {
+            double value;
+            CheckNumber(safe_cast<TextBox^>(sender), value);
+            graphRangeApplied = false;
+        }
+
+        System::Void AutoY_Changed(Object^, EventArgs^)
+        {
+            textBoxGraphBottom->Enabled = !checkBoxAutoY->Checked;
+            textBoxGraphTop->Enabled = !checkBoxAutoY->Checked;
+            graphRangeApplied = false;
+        }
+
+        bool ApplyGraphRange()
+        {
+            try
+            {
+                double left = ReadNumber(textBoxGraphLeft, L"X от");
+                double right = ReadNumber(textBoxGraphRight, L"X до");
+                double bottom = -5;
+                double top = 5;
+                if (left >= right)
+                {
+                    textBoxGraphRight->BackColor = Color::MistyRose;
+                    throw gcnew ArgumentException(L"X: значение «от» должно быть меньше «до».");
+                }
+                if (!checkBoxAutoY->Checked)
+                {
+                    bottom = ReadNumber(textBoxGraphBottom, L"Y от");
+                    top = ReadNumber(textBoxGraphTop, L"Y до");
+                    if (bottom >= top)
+                    {
+                        textBoxGraphTop->BackColor = Color::MistyRose;
+                        throw gcnew ArgumentException(L"Y: значение «от» должно быть меньше «до».");
+                    }
+                }
+                graphPanel->SetView(left, right, bottom, top, checkBoxAutoY->Checked);
+                labelCoordinates->Text = L"Диапазон применён";
+                return true;
+            }
+            catch (Exception^ error)
+            {
+                labelCoordinates->Text = error->Message;
+                return false;
+            }
+        }
+
+        System::Void ApplyGraph_Click(Object^, EventArgs^)
+        {
+            if (!graphReady)
+            {
+                labelCoordinates->Text = L"Сначала введите коэффициенты";
+                return;
+            }
+            graphRangeApplied = ApplyGraphRange();
+        }
+
+        System::Void GraphSettings_Click(Object^, EventArgs^)
+        {
+            graphSettings->Visible = !graphSettings->Visible;
+            graphHost->RowStyles[1]->Height = graphSettings->Visible ? 65.0f : 0.0f;
+        }
+
+        System::Void Graph_MouseMove(Object^, MouseEventArgs^ e) { labelCoordinates->Text = graphPanel->CoordinatesAt(e->Location); }
+        System::Void Graph_MouseLeave(Object^, EventArgs^) { labelCoordinates->Text = L""; }
+
         void InitializeSolutionControls()
         {
+            inputErrors = gcnew ErrorProvider();
+            inputErrors->ContainerControl = this;
+            inputErrors->BlinkStyle = ErrorBlinkStyle::NeverBlink;
+            ClientSize = Drawing::Size(1050, 720);
+            MinimumSize = Drawing::Size(800, 680);
+            tableLayoutPanel1->RowStyles[0]->Height = 70;
+            labelMethodHint = AddLabel(panelSelection, L"", 3, 40);
+            labelMethodHint->Name = L"labelMethodHint";
+            labelMethodHint->ForeColor = Color::DimGray;
+            labelInputError = AddLabel(panelEquationHost, L"", 3, 40);
+            labelInputError->ForeColor = Color::Firebrick;
+            labelInputError->Name = L"labelInputError";
+            labelInputError->BringToFront();
+            InitializeSearchControls();
             panelHistory->Controls->Add(richTextBoxHistory);
             richTextBoxHistory->Dock = DockStyle::Fill;
             richTextBoxHistory->Font = gcnew Drawing::Font(L"Consolas", 10);
@@ -795,7 +1110,17 @@ namespace Project1
             graphPanel->Name = L"graphPanel";
             graphPanel->Dock = DockStyle::Fill;
             graphPanel->BorderStyle = Windows::Forms::BorderStyle::FixedSingle;
-            layoutGraph->Controls->Add(graphPanel, 1, 0);
+            graphHost = gcnew TableLayoutPanel();
+            graphHost->Dock = DockStyle::Fill;
+            graphHost->ColumnCount = 1;
+            graphHost->ColumnStyles->Add(gcnew ColumnStyle(SizeType::Percent, 100));
+            graphHost->RowCount = 4;
+            graphHost->RowStyles->Add(gcnew RowStyle(SizeType::Absolute, 36));
+            graphHost->RowStyles->Add(gcnew RowStyle(SizeType::Absolute, 0));
+            graphHost->RowStyles->Add(gcnew RowStyle(SizeType::Percent, 100));
+            graphHost->RowStyles->Add(gcnew RowStyle(SizeType::Absolute, 38));
+            graphHost->Controls->Add(graphPanel, 0, 2);
+            layoutGraph->Controls->Add(graphHost, 1, 0);
             panelActions = gcnew FlowLayoutPanel();
             panelActions->Dock = DockStyle::Fill;
             panelActions->WrapContents = false;
@@ -808,13 +1133,27 @@ namespace Project1
             buttonCompare->Size = Drawing::Size(160, 30);
             buttonCompare->Click += gcnew EventHandler(this, &MyForm::buttonCompare_Click);
             panelActions->Controls->Add(buttonCompare);
-            buttonGraph = gcnew Button();
-            buttonGraph->Name = L"buttonGraph";
-            buttonGraph->Text = L"Сбросить масштаб";
-            buttonGraph->Size = Drawing::Size(160, 30);
-            buttonGraph->Enabled = false;
-            buttonGraph->Click += gcnew EventHandler(this, &MyForm::buttonGraph_Click);
-            panelActions->Controls->Add(buttonGraph);
+            FlowLayoutPanel^ graphToolbar = gcnew FlowLayoutPanel();
+            graphToolbar->Dock = DockStyle::Fill;
+            graphToolbar->WrapContents = false;
+            graphHost->Controls->Add(graphToolbar, 0, 0);
+            AddButton(graphToolbar, L"Настройки графика", L"buttonGraphSettings", 125)->Click += gcnew EventHandler(this, &MyForm::GraphSettings_Click);
+            InitializeGraphSettings();
+            FlowLayoutPanel^ graphFooter = gcnew FlowLayoutPanel();
+            graphFooter->Dock = DockStyle::Fill;
+            graphFooter->FlowDirection = FlowDirection::TopDown;
+            graphFooter->WrapContents = false;
+            graphHost->Controls->Add(graphFooter, 0, 3);
+            Label^ help = AddLabel(graphFooter, L"Колесо — масштаб, перетаскивание — перемещение", 0, 0);
+            help->ForeColor = Color::DimGray;
+            labelCoordinates = AddLabel(graphFooter, L"", 0, 0);
+            labelCoordinates->Name = L"labelCoordinates";
+            graphPanel->MouseMove += gcnew MouseEventHandler(this, &MyForm::Graph_MouseMove);
+            graphPanel->MouseLeave += gcnew EventHandler(this, &MyForm::Graph_MouseLeave);
+            labelCalculationStatus = AddLabel(panelActions, L"", 0, 0);
+            labelCalculationStatus->Name = L"labelCalculationStatus";
+            labelCalculationStatus->ForeColor = Color::DimGray;
+            labelCalculationStatus->Margin = Windows::Forms::Padding(10, 9, 0, 0);
             cli::array<Panel^>^ panels =
                 gcnew cli::array<Panel^>{panelLinear, panelQuadratic, panelCube, panelQuartic, panelFifth};
             for each (Panel^ panel in panels)
@@ -834,29 +1173,6 @@ namespace Project1
             UpdateInputVisibility();
         }
 
-        System::Void buttonSearchSettings_Click(System::Object^, System::EventArgs^)
-        {
-            SearchSettingsForm^ dialog = gcnew SearchSettingsForm();
-            try
-            {
-                if (hasSearchSettings)
-                {
-                    dialog->SetValues(searchLeft, searchRight, searchAccuracy, findAllRoots);
-                }
-                if (dialog->ShowDialog(this) == System::Windows::Forms::DialogResult::OK)
-                {
-                    searchLeft = dialog->LeftBoundary;
-                    searchRight = dialog->RightBoundary;
-                    searchAccuracy = dialog->Accuracy;
-                    findAllRoots = dialog->FindAll;
-                    hasSearchSettings = true;
-                }
-            }
-            finally
-            {
-                delete dialog;
-            }
-        }
 
         bool IsNumericalMethod()
         {
@@ -869,19 +1185,30 @@ namespace Project1
             cli::array<Panel^>^ panels =
                 gcnew cli::array<Panel^>{panelLinear, panelQuadratic, panelCube, panelQuartic, panelFifth};
             int index = comboBoxDegree->SelectedIndex;
+            if (index < 0 || updatingMethod)
+            {
+                return;
+            }
             for (int i = 0; i < panels->Length; ++i)
             {
                 panels[i]->Visible = i == index;
             }
             bool selectMethod = index == 2 || index == 3;
-            comboBoxMethod->Visible = selectMethod;
-            if (methodLabel != nullptr)
+            updatingMethod = true;
+            if (!selectMethod)
             {
-                methodLabel->Visible = selectMethod;
+                comboBoxMethod->SelectedIndex = index == 4 ? 1 : 0;
             }
+            updatingMethod = false;
+            comboBoxMethod->Visible = true;
+            comboBoxMethod->Enabled = selectMethod;
+            methodLabel->Visible = true;
+            labelMethodHint->Text = index < 2 ? L"Для степеней 1–2 используется аналитический метод." :
+                index == 4 ? L"Для пятой степени доступен численный метод. Укажите интервал поиска." :
+                L"Аналитический: действительные и комплексные корни. Численный: поиск на интервале.";
             buttonCompare->Visible = index < 4;
             panelInterval->Visible = true;
-            tableLayoutPanel1->RowStyles[1]->Height = 132.0F;
+            tableLayoutPanel1->RowStyles[1]->Height = 136.0F;
             ClearGraphData();
             UpdateGraph();
         }
@@ -889,7 +1216,8 @@ namespace Project1
         void ClearGraphData()
         {
             graphPanel->ClearGraph();
-            buttonGraph->Enabled = false;
+            graphReady = false;
+            labelCoordinates->Text = L"";
         }
 
         void UpdateGraph()
@@ -900,20 +1228,46 @@ namespace Project1
             }
             cli::array<TextBox^>^ fields = CoefficientFields();
             cli::array<double>^ coefficients = gcnew cli::array<double>(fields->Length);
+            bool valid = true;
+            bool wrongNumber = false;
             for (int i = 0; i < fields->Length; ++i)
             {
-                String^ text = fields[i]->Text->Trim()->Replace(L',', L'.');
                 double value;
-                if (!Double::TryParse(text, NumberStyles::Float, CultureInfo::InvariantCulture, value) ||
-                    Double::IsNaN(value) || Double::IsInfinity(value))
+                if (!CheckNumber(fields[i], value))
                 {
-                    ClearGraphData();
-                    return;
+                    valid = false;
+                    if (fields[i]->Text->Trim()->Length == 0)
+                    {
+                        fields[i]->BackColor = Color::White;
+                        inputErrors->SetError(fields[i], L"");
+                    }
+                    else
+                    {
+                        wrongNumber = true;
+                    }
                 }
                 coefficients[i] = value;
             }
+            labelInputError->Text = wrongNumber ? L"Введите число в выделенное поле" : L"";
+            if (!valid)
+            {
+                ClearGraphData();
+                return;
+            }
+            if (coefficients[0] == 0 && coefficients->Length > 2)
+            {
+                fields[0]->BackColor = Color::MistyRose;
+                inputErrors->SetError(fields[0], L"Старший коэффициент не должен быть нулём");
+                labelInputError->Text = L"Старший коэффициент не должен быть нулём";
+                ClearGraphData();
+                return;
+            }
             graphPanel->SetPolynomial(coefficients, gcnew cli::array<double>(0));
-            buttonGraph->Enabled = true;
+            graphReady = true;
+            if (graphRangeApplied)
+            {
+                ApplyGraphRange();
+            }
         }
 
         System::Void Coefficient_TextChanged(System::Object^, System::EventArgs^)
@@ -953,21 +1307,21 @@ namespace Project1
 
         void SetSolutionLocked(bool locked)
         {
-            comboBoxDegree->Enabled = !locked;
-            comboBoxMethod->Enabled = !locked;
-            buttonSearchSettings->Enabled = !locked;
-            buttonCompare->Enabled = !locked;
-            buttonSolve->Visible = !locked;
-            buttonReset->Visible = locked;
+            comboBoxDegree->Enabled = true;
+            comboBoxMethod->Enabled = comboBoxDegree->SelectedIndex == 2 || comboBoxDegree->SelectedIndex == 3;
+            buttonCompare->Enabled = true;
+            buttonSolve->Visible = true;
+            buttonReset->Visible = false;
+            AcceptButton = buttonSolve;
+            buttonSolve->BringToFront();
             if (locked)
             {
-                AcceptButton = nullptr;
-                buttonReset->BringToFront();
+                hasCalculation = true;
+                labelCalculationStatus->Text = L"Расчёт выполнен";
             }
-            else
+            else if (hasCalculation)
             {
-                AcceptButton = buttonSolve;
-                buttonSolve->BringToFront();
+                labelCalculationStatus->Text = L"Коэффициенты изменены — пересчитайте корни";
             }
         }
 
@@ -1017,10 +1371,13 @@ namespace Project1
         double ReadNumber(TextBox^ field, String^ caption)
         {
             double value;
-            String^ text = field->Text->Trim()->Replace(L',', L'.');
-            if (!Double::TryParse(text, NumberStyles::Float, CultureInfo::InvariantCulture, value) ||
-                Double::IsNaN(value) || Double::IsInfinity(value))
+            if (!CheckNumber(field, value))
             {
+                if (field->Parent == panelLinear || field->Parent == panelQuadratic || field->Parent == panelCube ||
+                    field->Parent == panelQuartic || field->Parent == panelFifth)
+                {
+                    labelInputError->Text = L"Введите число в выделенное поле";
+                }
                 field->Focus();
                 throw gcnew ArgumentException(caption + L": введите конечное число.");
             }
@@ -1102,16 +1459,23 @@ namespace Project1
             }
             graphPanel->SetPolynomial(coefficients, real->ToArray());
             graphPanel->ResetView();
-            buttonGraph->Enabled = true;
+            if (graphRangeApplied)
+            {
+                ApplyGraphRange();
+            }
+            graphReady = true;
         }
 
         System::Void comboBoxDegree_SelectedIndexChanged(System::Object^, System::EventArgs^)
         {
+            SetSolutionLocked(false);
             UpdateInputVisibility();
         }
 
         System::Void comboBoxMethod_SelectedIndexChanged(System::Object^, System::EventArgs^)
         {
+            if (updatingMethod) { return; }
+            SetSolutionLocked(false);
             UpdateInputVisibility();
         }
 
@@ -1151,11 +1515,6 @@ namespace Project1
             return String::Format(
                 L"Численный метод: {0}; интервал [{1:G12}; {2:G12}], погрешность {3}",
                 mode, searchLeft, searchRight, accuracyText) + Environment::NewLine;
-        }
-
-        System::Void buttonGraph_Click(System::Object^, System::EventArgs^)
-        {
-            graphPanel->ResetView();
         }
 
         System::Void buttonCompare_Click(System::Object^, System::EventArgs^)

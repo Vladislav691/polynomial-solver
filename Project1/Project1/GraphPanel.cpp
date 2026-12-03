@@ -169,6 +169,62 @@ namespace PolynomialSolver
             Invalidate();
         }
 
+        void GraphPanel::Zoom(int delta)
+        {
+            OnMouseWheel(gcnew MouseEventArgs(System::Windows::Forms::MouseButtons::None, 0, Width / 2, Height / 2, delta));
+        }
+
+        void GraphPanel::SetView(double left, double right, double bottom, double top, bool automaticY)
+        {
+            if (automaticY)
+            {
+                bottom = Double::PositiveInfinity;
+                top = Double::NegativeInfinity;
+                for (int i = 0; i <= FitSampleCount; ++i)
+                {
+                    double part = static_cast<double>(i) / FitSampleCount;
+                    double y = Evaluate(left * (1 - part) + right * part);
+                    if (!Double::IsNaN(y) && !Double::IsInfinity(y))
+                    {
+                        bottom = Math::Min(bottom, y);
+                        top = Math::Max(top, y);
+                    }
+                }
+                double margin = Math::Max(1.0, (top / 2 - bottom / 2) * 0.2);
+                bottom -= margin;
+                top += margin;
+            }
+            double xScale = Width / (right - left);
+            double yScale = Height / (top - bottom);
+            double xOrigin = -left * xScale;
+            double yOrigin = top * yScale;
+            if (Double::IsNaN(xScale) || Double::IsInfinity(xScale) ||
+                Double::IsNaN(yScale) || Double::IsInfinity(yScale) ||
+                xScale < MinimumScale || yScale < MinimumScale ||
+                xScale > MaximumScale || yScale > MaximumScale ||
+                Double::IsNaN(xOrigin) || Double::IsInfinity(xOrigin) ||
+                Double::IsNaN(yOrigin) || Double::IsInfinity(yOrigin))
+            {
+                throw gcnew ArgumentException(L"Этот диапазон слишком велик или мал для графика.");
+            }
+            scaleX_ = xScale;
+            scaleY_ = yScale;
+            originX_ = xOrigin;
+            originY_ = yOrigin;
+            fitPending_ = false;
+            Invalidate();
+        }
+
+        String^ GraphPanel::CoordinatesAt(Point point)
+        {
+            if (coefficients_ == nullptr)
+            {
+                return L"";
+            }
+            return String::Format(L"x = {0:G6}; y = {1:G6}",
+                                  (point.X - originX_) / scaleX_, (originY_ - point.Y) / scaleY_);
+        }
+
         void GraphPanel::OnPaint(PaintEventArgs^ e)
         {
             Panel::OnPaint(e);

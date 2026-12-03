@@ -100,7 +100,7 @@ namespace Project1
             this->buttonCancel = (gcnew System::Windows::Forms::Button());
             this->checkBoxFindAll = gcnew System::Windows::Forms::CheckBox();
             this->checkBoxFindAll->Name = L"checkBoxFindAll";
-            this->checkBoxFindAll->Text = L"Найти все действительные корни";
+            this->checkBoxFindAll->Text = L"Искать несколько корней на интервале";
             this->checkBoxFindAll->AutoSize = true;
             this->checkBoxFindAll->Location = System::Drawing::Point(12, 143);
             this->checkBoxFindAll->TabIndex = 6;

@@ -16,6 +16,9 @@ namespace PolynomialSolver
             void SetPolynomial(cli::array<double>^ coefficients, cli::array<double>^ realRoots);
             void ClearGraph();
             void ResetView();
+            void Zoom(int delta);
+            void SetView(double left, double right, double bottom, double top, bool automaticY);
+            String^ CoordinatesAt(Point point);
 
         protected:
             virtual void OnPaint(PaintEventArgs^ e) override;

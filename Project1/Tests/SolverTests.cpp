@@ -10,6 +10,7 @@
 #include "../Project1/CubeEquation.h"
 #include "../Project1/LinearEquation.h"
 #include "../Project1/MyForm.h"
+#include "../Project1/SearchSettingsForm.h"
 #include "../Project1/QuadraticEquation.h"
 #include "../Project1/QuarticEquation.h"
 
@@ -196,9 +197,10 @@ namespace
         }
     };
 
-    SettingsDialogAction^ EditSettings(Form^ form, String^ left, String^ right, String^ accuracy, bool cancel)
+    SettingsDialogAction^ EditSettings(Form^ form, String^ left, String^ right, String^ accuracy, bool cancel, bool findAll = true)
     {
         SettingsDialogAction^ action = gcnew SettingsDialogAction(left, right, accuracy, cancel);
+        action->findAll = findAll;
         try
         {
             action->timer->Start();
@@ -210,6 +212,7 @@ namespace
         }
         return action;
     }
+
     Object^ GraphValue(Control^ graph, String^ name)
     {
         auto flags = Reflection::BindingFlags::Instance | Reflection::BindingFlags::NonPublic;
@@ -268,7 +271,7 @@ namespace
                 {
                     Field(form, first)->Text = invalid;
                     Check(GraphValue(graph, L"coefficients_") == nullptr, "invalid text left graph visible");
-                    Check(!Find(form, L"buttonGraph")->Enabled, "invalid text enabled scale reset");
+                    Check(GraphValue(Find(form, L"graphPanel"), L"coefficients_") == nullptr, "invalid text enabled scale reset");
                     PaintGraph(graph);
                     Field(form, first)->Text = L"1";
                     Check(GraphValue(graph, L"coefficients_") != nullptr, "graph did not recover after invalid text");
@@ -435,6 +438,110 @@ namespace
         }
     }
 
+    void FriendlyControls()
+    {
+        auto form = gcnew Project1::MyForm();
+        try
+        {
+            form->Show();
+            Application::DoEvents();
+            auto method = Choice(form, L"comboBoxMethod");
+            auto degree = Choice(form, L"comboBoxDegree");
+            Check(method->Items[0]->ToString() == L"Аналитический" && method->Items[1]->ToString() == L"Численный",
+                  "method names changed");
+            Check(method->Visible && !method->Enabled && method->SelectedIndex == 0, "linear method not explained and fixed");
+            degree->SelectedIndex = 1;
+            Check(method->Visible && !method->Enabled && method->SelectedIndex == 0, "quadratic method not fixed");
+            degree->SelectedIndex = 4;
+            Check(method->Visible && !method->Enabled && method->SelectedIndex == 1, "quintic numerical method not selected");
+            Check(Find(form, L"buttonSearchSettings")->Visible, "root search dialog button missing");
+            Check(Find(form, L"textBoxSearchLeft") == nullptr, "root search fields still embedded");
+            auto settings = EditSettings(form, L"0", L"4", L"1e-9", false);
+            Check(settings->initialLeft == L"", "dialog bounds not initially blank");
+            degree->SelectedIndex = 2;
+            Check(method->Enabled, "cubic method cannot be changed");
+            method->SelectedIndex = 0;
+            Check(Find(form, L"buttonSearchSettings")->Visible, "search dialog inaccessible for comparison");
+            SetCoefficients(form, L"Cube", gcnew cli::array<String^>{L"1", L"0", L"0", L"-1"});
+            Click(form, L"buttonCompare");
+            Check(Application::OpenForms[L"SearchSettingsForm"] == nullptr, "search dialog did not close");
+            degree->SelectedIndex = 1;
+            SetCoefficients(form, L"Quadratic", gcnew cli::array<String^>{L"1", L"0", L"-1"});
+            auto graph = Find(form, L"graphPanel");
+            Click(form, L"buttonSolve");
+            Check(Find(form, L"buttonSolve")->Visible && degree->Enabled, "calculation locked controls");
+            Field(form, L"textBoxQuadraticC")->Text = L"-4";
+            Check(Find(form, L"labelCalculationStatus")->Text->Contains(L"пересчитайте"), "changed coefficients missing status");
+            Field(form, L"textBoxQuadraticB")->Text = L"abc";
+            Check(Field(form, L"textBoxQuadraticB")->BackColor == Color::MistyRose, "letters not highlighted");
+            Click(form, L"buttonSolve");
+            Check(Find(form, L"labelInputError")->Text->Contains(L"Введите число"), "missing inline error for letters");
+            Field(form, L"textBoxQuadraticB")->Text = L"0";
+            Check(Field(form, L"textBoxQuadraticB")->BackColor == Color::White, "correction did not clear highlight");
+            double scale;
+            Check(Find(form, L"buttonZoomIn") == nullptr && Find(form, L"buttonZoomOut") == nullptr &&
+                  Find(form, L"buttonGraph") == nullptr, "mouse-only zoom still has toolbar buttons");
+            Click(form, L"buttonGraphSettings");
+            Check(Find(form, L"graphSettings")->Visible, "graph settings did not expand");
+            Field(form, L"textBoxGraphLeft")->Text = L"-2";
+            Field(form, L"textBoxGraphRight")->Text = L"2";
+            Click(form, L"buttonApplyGraph");
+            Check(Math::Abs(safe_cast<double>(GraphValue(graph, L"scaleX_")) - graph->Width / 4.0) < 1e-10,
+                  "manual x range not applied");
+            safe_cast<CheckBox^>(Find(form, L"checkBoxAutoY"))->Checked = false;
+            Check(Field(form, L"textBoxGraphBottom")->Enabled && Field(form, L"textBoxGraphTop")->Enabled,
+                  "manual y fields disabled");
+            Field(form, L"textBoxGraphBottom")->Text = L"-10";
+            Field(form, L"textBoxGraphTop")->Text = L"10";
+            Click(form, L"buttonApplyGraph");
+            Check(Math::Abs(safe_cast<double>(GraphValue(graph, L"scaleY_")) - graph->Height / 20.0) < 1e-10,
+                  "manual y range not applied");
+            scale = safe_cast<double>(GraphValue(graph, L"scaleX_"));
+            Field(form, L"textBoxGraphRight")->Text = L"-3";
+            Click(form, L"buttonApplyGraph");
+            Check(safe_cast<double>(GraphValue(graph, L"scaleX_")) == scale, "invalid range changed graph");
+            Check(Find(form, L"labelCoordinates")->Text->Contains(L"меньше"), "range error not visible");
+            Field(form, L"textBoxGraphRight")->Text = L"abc";
+            Click(form, L"buttonApplyGraph");
+            Check(Field(form, L"textBoxGraphRight")->BackColor == Color::MistyRose, "invalid graph field not highlighted");
+            Field(form, L"textBoxGraphRight")->Text = L"2";
+            safe_cast<CheckBox^>(Find(form, L"checkBoxAutoY"))->Checked = true;
+            Click(form, L"buttonApplyGraph");
+            double oldScaleY = safe_cast<double>(GraphValue(graph, L"scaleY_"));
+            Field(form, L"textBoxQuadraticA")->Text = L"100";
+            Check(safe_cast<double>(GraphValue(graph, L"scaleY_")) < oldScaleY, "automatic y not updated with coefficients");
+            GraphEvent(graph, L"OnMouseMove", gcnew MouseEventArgs(MouseButtons::None, 0, 100, 100, 0));
+            Check(Find(form, L"labelCoordinates")->Text->Contains(L"x ="), "hover coordinates missing");
+            PaintGraph(graph);
+            for each (Drawing::Size size in gcnew cli::array<Drawing::Size>{Drawing::Size(800, 680), Drawing::Size(1066, 759)})
+            {
+                form->Size = size;
+                Application::DoEvents();
+                auto toolbarButton = Find(form, L"buttonGraphSettings");
+                Check(toolbarButton->Right <= toolbarButton->Parent->ClientSize.Width, "graph settings button clipped");
+                auto apply = Find(form, L"buttonApplyGraph");
+                Check(apply->Bottom <= apply->Parent->ClientSize.Height, "apply range button clipped");
+            }
+            String^ directory = IO::Path::Combine(AppDomain::CurrentDomain->BaseDirectory, L"previews");
+            IO::Directory::CreateDirectory(directory);
+            degree->SelectedIndex = 2;
+            method->SelectedIndex = 1;
+            SetCoefficients(form, L"Cube", gcnew cli::array<String^>{L"1", L"-6", L"11", L"-6"});
+            EditSettings(form, L"0", L"4", L"1e-9", false);
+            Click(form, L"buttonSolve");
+            Bitmap^ bitmap = gcnew Bitmap(form->Width, form->Height);
+            form->DrawToBitmap(bitmap, Rectangle(0, 0, bitmap->Width, bitmap->Height));
+            bitmap->Save(IO::Path::Combine(directory, L"friendly.png"));
+            delete bitmap;
+            Check(Application::OpenForms->Count == 1, "settings opened another window");
+        }
+        finally
+        {
+            form->Close();
+            delete form;
+        }
+    }
+
     void UIFlow()
     {
         Project1::MyForm^ form = gcnew Project1::MyForm();
@@ -445,12 +552,12 @@ namespace
             auto degree = Choice(form, L"comboBoxDegree");
             auto method = Choice(form, L"comboBoxMethod");
             auto result = safe_cast<RichTextBox^>(Find(form, L"richTextBoxHistory"));
-            Check(Find(form, L"panelInterval")->Visible, "settings inaccessible for comparison");
-            Check(!Find(form, L"buttonGraph")->Enabled, "graph enabled with empty coefficients");
+            Check(Find(form, L"buttonSearchSettings")->Visible, "search dialog button hidden");
+            Check(GraphValue(Find(form, L"graphPanel"), L"coefficients_") == nullptr, "graph enabled with empty coefficients");
             SetCoefficients(form, L"Linear", gcnew cli::array<String^>{L"2", L"-4"});
             Control^ graph = Find(form, L"graphPanel");
             Check(graph != nullptr && graph->FindForm() == form, "graph not embedded in main form");
-            Check(Find(form, L"buttonGraph")->Enabled, "live graph unavailable before solving");
+            Check(GraphValue(Find(form, L"graphPanel"), L"coefficients_") != nullptr, "live graph unavailable before solving");
             auto flags = Reflection::BindingFlags::Instance | Reflection::BindingFlags::NonPublic;
             auto coefficientData = graph->GetType()->GetField(L"coefficients_", flags);
             auto rootData = graph->GetType()->GetField(L"realRoots_", flags);
@@ -467,7 +574,6 @@ namespace
             Check(result->Text->Contains(L"x1 = 2"), "linear result missing");
             Check(!Field(form, L"textBoxLinearA")->ReadOnly, "coefficients cannot be edited after solving");
             Check(Application::OpenForms[L"GraphForm"] == nullptr, "graph opened automatically");
-            Click(form, L"buttonGraph");
             Check(Application::OpenForms[L"GraphForm"] == nullptr, "scale button opened separate graph");
             Check(safe_cast<cli::array<double>^>(rootData->GetValue(graph))->Length == 1,
                   "solved root not marked");
@@ -506,11 +612,7 @@ namespace
             result->Select(result->TextLength - 3, 1);
             Check(result->SelectionBackColor == Color::LightYellow, "latest result not highlighted");
             Click(form, L"buttonReset");
-            SettingsDialogAction^ single = gcnew SettingsDialogAction(L"1,5", L"2,5", L"1e-9", false);
-            single->findAll = false;
-            single->timer->Start();
-            Click(form, L"buttonSearchSettings");
-            delete single->timer;
+            EditSettings(form, L"1,5", L"2,5", L"1e-9", false, false);
             oldLength = result->TextLength;
             Click(form, L"buttonSolve");
             String^ last = result->Text->Substring(oldLength);
@@ -539,7 +641,6 @@ namespace
             form->DrawToBitmap(bitmap, Rectangle(0, 0, bitmap->Width, bitmap->Height));
             bitmap->Save(IO::Path::Combine(directory, L"history.png"));
             delete bitmap;
-            Click(form, L"buttonGraph");
             bitmap = gcnew Bitmap(graph->Width, graph->Height);
             graph->DrawToBitmap(bitmap, Rectangle(0, 0, bitmap->Width, bitmap->Height));
             bitmap->Save(IO::Path::Combine(directory, L"graph.png"));
@@ -1054,6 +1155,7 @@ int main()
     Test("graph zoom, pan, reset, empty and deferred resize", GraphInteraction);
     Test("extreme finite root graph coordinates", ExtremeGraph);
     Test("UI locales, errors, complex roots and 1000 live edit cycles", UIValidationAndStress);
+    Test("method selection, modal root settings and mouse-only graph", FriendlyControls);
     Test("form methods, results, reset, input and layouts", UIFlow);
     cout << passed << " passed, " << failed << " failed\n";
     if (failed == 0)
