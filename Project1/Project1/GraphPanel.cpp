@@ -32,12 +32,20 @@ namespace PolynomialSolver
 
         void GraphPanel::SetPolynomial(cli::array<double>^ coefficients, cli::array<double>^ realRoots)
         {
+            bool firstPolynomial = coefficients_ == nullptr;
             coefficients_ = safe_cast<cli::array<double>^>(coefficients->Clone());
 
             realRoots_ = safe_cast<cli::array<double>^>(realRoots->Clone());
 
-            fitPending_ = true;
-            ResetView();
+            if (firstPolynomial)
+            {
+                fitPending_ = true;
+                ResetView();
+            }
+            else
+            {
+                Invalidate();
+            }
         }
 
         void GraphPanel::ClearGraph()
@@ -83,7 +91,7 @@ namespace PolynomialSolver
                     maximumRoot = Math::Max(maximumRoot, root);
                 }
 
-                centerX = (minimumRoot + maximumRoot) / 2.0;
+                centerX = minimumRoot / 2.0 + maximumRoot / 2.0;
             }
             else if (coefficients_->Length == 3)
             {
@@ -99,11 +107,19 @@ namespace PolynomialSolver
             if (hasRealRoots)
             {
                 rootSpan = maximumRoot - minimumRoot;
+                if (Double::IsInfinity(rootSpan))
+                {
+                    rootSpan = Double::MaxValue;
+                }
             }
 
             const double visibleWidth = Math::Max(6.0, rootSpan + 4.0);
 
             scaleX_ = Math::Max(MinimumScale, Math::Min(MaximumScale, (Width - 40.0) / visibleWidth));
+            if (Math::Abs(centerX) > 1.0)
+            {
+                scaleX_ = Math::Max(MinimumScale, Math::Min(scaleX_, MaximumScreenCoordinate / Math::Abs(centerX)));
+            }
 
             originX_ = Width / 2.0 - centerX * scaleX_;
 
@@ -128,7 +144,8 @@ namespace PolynomialSolver
 
             for (int i = 0; i <= FitSampleCount; ++i)
             {
-                const double x = sampleStart + (sampleEnd - sampleStart) * i / FitSampleCount;
+                const double part = static_cast<double>(i) / FitSampleCount;
+                const double x = sampleStart * (1.0 - part) + sampleEnd * part;
 
                 const double y = Evaluate(x);
 
@@ -164,7 +181,7 @@ namespace PolynomialSolver
 
             if (coefficients_ == nullptr)
             {
-                graphics->DrawString(L"Решите уравнение, чтобы увидеть график",
+                graphics->DrawString(L"Введите коэффициенты для графика",
                                      Font,
                                      Brushes::Gray,
                                      PointF(18.0f, 20.0f));
@@ -396,9 +413,15 @@ namespace PolynomialSolver
                 return;
             }
 
-            originX_ = e->X - (e->X - originX_) * factor;
-
-            originY_ = e->Y - (e->Y - originY_) * factor;
+            const double newOriginX = e->X - (e->X - originX_) * factor;
+            const double newOriginY = e->Y - (e->Y - originY_) * factor;
+            if (Double::IsNaN(newOriginX) || Double::IsInfinity(newOriginX) ||
+                Double::IsNaN(newOriginY) || Double::IsInfinity(newOriginY))
+            {
+                return;
+            }
+            originX_ = newOriginX;
+            originY_ = newOriginY;
 
             scaleX_ = newScaleX;
             scaleY_ = newScaleY;

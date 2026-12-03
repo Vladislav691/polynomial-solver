@@ -210,6 +210,231 @@ namespace
         }
         return action;
     }
+    Object^ GraphValue(Control^ graph, String^ name)
+    {
+        auto flags = Reflection::BindingFlags::Instance | Reflection::BindingFlags::NonPublic;
+        return graph->GetType()->GetField(name, flags)->GetValue(graph);
+    }
+
+    void GraphEvent(Control^ graph, String^ name, EventArgs^ args)
+    {
+        auto flags = Reflection::BindingFlags::Instance | Reflection::BindingFlags::NonPublic;
+        graph->GetType()->GetMethod(name, flags)->Invoke(graph, gcnew cli::array<Object^>{args});
+    }
+
+    void PaintGraph(Control^ graph)
+    {
+        Bitmap^ bitmap = gcnew Bitmap(Math::Max(1, graph->Width), Math::Max(1, graph->Height));
+        try
+        {
+            graph->DrawToBitmap(bitmap, Rectangle(0, 0, bitmap->Width, bitmap->Height));
+        }
+        finally
+        {
+            delete bitmap;
+        }
+    }
+
+    void LiveInputMatrix()
+    {
+        Project1::MyForm^ form = gcnew Project1::MyForm();
+        try
+        {
+            form->Show();
+            Application::DoEvents();
+            auto degree = Choice(form, L"comboBoxDegree");
+            auto graph = Find(form, L"graphPanel");
+            cli::array<String^>^ names = gcnew cli::array<String^>{L"Linear", L"Quadratic", L"Cube", L"Quartic", L"Fifth"};
+            for (int d = 0; d < 5; ++d)
+            {
+                degree->SelectedIndex = d;
+                cli::array<String^>^ values = gcnew cli::array<String^>(d + 2);
+                for (int i = 0; i < values->Length; ++i)
+                {
+                    values[i] = (i + 1).ToString();
+                }
+                SetCoefficients(form, names[d], values);
+                for (int i = 0; i < values->Length; ++i)
+                {
+                    String^ name = L"textBox" + names[d] + gcnew String(static_cast<wchar_t>(L'A' + i), 1);
+                    Field(form, name)->Text = L" -2,75e+1 ";
+                    auto data = safe_cast<cli::array<double>^>(GraphValue(graph, L"coefficients_"));
+                    Check(data != nullptr && data->Length == d + 2 && data[i] == -27.5,
+                          "coefficient field missing live handler");
+                }
+                PaintGraph(graph);
+                String^ first = L"textBox" + names[d] + L"A";
+                for each (String^ invalid in gcnew cli::array<String^>{L"", L" ", L"-", L"abc", L"1,2.3", L"NaN", L"Infinity", L"1e309"})
+                {
+                    Field(form, first)->Text = invalid;
+                    Check(GraphValue(graph, L"coefficients_") == nullptr, "invalid text left graph visible");
+                    Check(!Find(form, L"buttonGraph")->Enabled, "invalid text enabled scale reset");
+                    PaintGraph(graph);
+                    Field(form, first)->Text = L"1";
+                    Check(GraphValue(graph, L"coefficients_") != nullptr, "graph did not recover after invalid text");
+                }
+                Field(form, first)->Text = L"0";
+                PaintGraph(graph);
+                Field(form, first)->Text = L"1e308";
+                PaintGraph(graph);
+                Field(form, first)->Text = L"1e-308";
+                PaintGraph(graph);
+                for each (Drawing::Size size in gcnew cli::array<Drawing::Size>{Drawing::Size(800, 600), Drawing::Size(1400, 900), Drawing::Size(995, 600)})
+                {
+                    form->Size = size;
+                    Application::DoEvents();
+                    Check(graph->Width > 300 && graph->Height > 200, "graph collapsed on resize");
+                    Check(graph->Right <= graph->Parent->ClientSize.Width && graph->Bottom <= graph->Parent->ClientSize.Height,
+                          "graph clipped by parent");
+                    PaintGraph(graph);
+                }
+            }
+            Check(Application::OpenForms->Count == 1, "live input opened extra windows");
+        }
+        finally
+        {
+            form->Close();
+            delete form;
+        }
+    }
+
+    void GraphInteraction()
+    {
+        auto graph = gcnew PolynomialSolver::UI::GraphPanel();
+        try
+        {
+            graph->Size = Drawing::Size(600, 400);
+            graph->CreateControl();
+            graph->SetPolynomial(gcnew cli::array<double>{1, 0, -1}, gcnew cli::array<double>{-1, 1});
+            double originalScale = safe_cast<double>(GraphValue(graph, L"scaleX_"));
+            double origin = safe_cast<double>(GraphValue(graph, L"originX_"));
+            double beforeX = (150 - origin) / originalScale;
+            GraphEvent(graph, L"OnMouseWheel", gcnew MouseEventArgs(MouseButtons::None, 0, 150, 100, 120));
+            double newScale = safe_cast<double>(GraphValue(graph, L"scaleX_"));
+            double newOrigin = safe_cast<double>(GraphValue(graph, L"originX_"));
+            Check(newScale > originalScale, "wheel did not zoom");
+            Check(Math::Abs((150 - newOrigin) / newScale - beforeX) < 1e-12, "zoom moved point under cursor");
+            GraphEvent(graph, L"OnMouseWheel", gcnew MouseEventArgs(MouseButtons::None, 0, 150, 100, -120));
+            Check(Math::Abs(safe_cast<double>(GraphValue(graph, L"scaleX_")) - originalScale) < 1e-10, "reverse zoom did not restore scale");
+            GraphEvent(graph, L"OnMouseDown", gcnew MouseEventArgs(MouseButtons::Left, 1, 200, 200, 0));
+            GraphEvent(graph, L"OnMouseMove", gcnew MouseEventArgs(MouseButtons::Left, 0, 250, 220, 0));
+            Check(Math::Abs(safe_cast<double>(GraphValue(graph, L"originX_")) - origin - 50) < 1e-10, "drag did not pan");
+            GraphEvent(graph, L"OnMouseUp", gcnew MouseEventArgs(MouseButtons::Left, 1, 250, 220, 0));
+            Check(!graph->Capture && !safe_cast<bool>(GraphValue(graph, L"dragging_")), "drag stuck after release");
+            graph->ResetView();
+            for (int i = 0; i < 150; ++i)
+            {
+                GraphEvent(graph, L"OnMouseWheel", gcnew MouseEventArgs(MouseButtons::None, 0, 300, 200, i < 75 ? 120 : -120));
+                if (i % 10 == 0)
+                {
+                    PaintGraph(graph);
+                }
+            }
+            graph->ClearGraph();
+            GraphEvent(graph, L"OnMouseWheel", gcnew MouseEventArgs(MouseButtons::None, 0, 300, 200, 120));
+            PaintGraph(graph);
+            graph->Size = Drawing::Size(20, 20);
+            graph->SetPolynomial(gcnew cli::array<double>{1, -1}, gcnew cli::array<double>{1});
+            Check(safe_cast<bool>(GraphValue(graph, L"fitPending_")), "small graph did not defer fitting");
+            graph->Size = Drawing::Size(600, 400);
+            Check(!safe_cast<bool>(GraphValue(graph, L"fitPending_")), "resize did not complete fitting");
+            PaintGraph(graph);
+        }
+        finally
+        {
+            delete graph;
+        }
+    }
+
+    void ExtremeGraph()
+    {
+        auto graph = gcnew PolynomialSolver::UI::GraphPanel();
+        try
+        {
+            graph->Size = Drawing::Size(600, 400);
+            graph->CreateControl();
+            for each (double root in gcnew cli::array<double>{1e308, -1e308, 1e-308, 0})
+            {
+                graph->SetPolynomial(gcnew cli::array<double>{1, -root}, gcnew cli::array<double>{root});
+                graph->ResetView();
+                for each (String^ name in gcnew cli::array<String^>{L"scaleX_", L"scaleY_", L"originX_", L"originY_"})
+                {
+                    double value = safe_cast<double>(GraphValue(graph, name));
+                    Check(!Double::IsNaN(value) && !Double::IsInfinity(value), "finite root produced invalid graph coordinates");
+                }
+                PaintGraph(graph);
+            }
+        }
+        finally
+        {
+            delete graph;
+        }
+    }
+
+    void UIValidationAndStress()
+    {
+        auto form = gcnew Project1::MyForm();
+        auto previousCulture = Threading::Thread::CurrentThread->CurrentCulture;
+        try
+        {
+            form->Show();
+            Application::DoEvents();
+            auto degree = Choice(form, L"comboBoxDegree");
+            auto graph = Find(form, L"graphPanel");
+            auto history = safe_cast<RichTextBox^>(Find(form, L"richTextBoxHistory"));
+            for each (String^ culture in gcnew cli::array<String^>{L"ru-RU", L"en-US"})
+            {
+                Threading::Thread::CurrentThread->CurrentCulture = gcnew Globalization::CultureInfo(culture);
+                SetCoefficients(form, L"Linear", gcnew cli::array<String^>{L"1,5", L"-3.0"});
+                int length = history->TextLength;
+                Click(form, L"buttonSolve");
+                Check(history->Text->Substring(length)->Contains(L"x1 = 2"), "locale changed coefficient parsing");
+                Click(form, L"buttonReset");
+            }
+            SetCoefficients(form, L"Linear", gcnew cli::array<String^>{L"0", L"0"});
+            Click(form, L"buttonSolve");
+            Check(history->Text->Contains(L"Бесконечно много решений"), "zero polynomial not reported");
+            Field(form, L"textBoxLinearB")->Text = L"1";
+            Click(form, L"buttonSolve");
+            Check(history->Text->Contains(L"Решений нет"), "constant nonzero polynomial not reported");
+            Click(form, L"buttonReset");
+            degree->SelectedIndex = 1;
+            SetCoefficients(form, L"Quadratic", gcnew cli::array<String^>{L"1", L"0", L"1"});
+            Click(form, L"buttonSolve");
+            Check(safe_cast<cli::array<double>^>(GraphValue(graph, L"realRoots_"))->Length == 0,
+                  "complex roots marked on real graph");
+            Field(form, L"textBoxQuadraticA")->Text = L"0";
+            int length = history->TextLength;
+            Click(form, L"buttonSolve");
+            Check(history->Text->Substring(length)->Contains(L"Ошибка"), "zero leading coefficient accepted for solving");
+            Check(Find(form, L"buttonSolve")->Visible, "invalid solve locked input");
+            Field(form, L"textBoxQuadraticA")->Text = L"";
+            length = history->TextLength;
+            Click(form, L"buttonSolve");
+            Check(history->Text->Substring(length)->Contains(L"Ошибка"), "empty coefficient accepted");
+            for (int i = 0; i < 1000; ++i)
+            {
+                Field(form, L"textBoxQuadraticA")->Text = (i % 20 + 1).ToString();
+                Field(form, L"textBoxQuadraticC")->Text = (-i - 1).ToString();
+                if (i % 50 == 0)
+                {
+                    Click(form, L"buttonSolve");
+                    Check(safe_cast<cli::array<double>^>(GraphValue(graph, L"realRoots_"))->Length == 2,
+                          "repeated solve lost roots");
+                    PaintGraph(graph);
+                }
+            }
+            Check(Application::OpenForms->Count == 1, "stress run opened extra windows");
+            Check(history->TextLength > length, "stress run lost history");
+        }
+        finally
+        {
+            Threading::Thread::CurrentThread->CurrentCulture = previousCulture;
+            form->Close();
+            delete form;
+        }
+    }
+
     void UIFlow()
     {
         Project1::MyForm^ form = gcnew Project1::MyForm();
@@ -221,17 +446,37 @@ namespace
             auto method = Choice(form, L"comboBoxMethod");
             auto result = safe_cast<RichTextBox^>(Find(form, L"richTextBoxHistory"));
             Check(Find(form, L"panelInterval")->Visible, "settings inaccessible for comparison");
-            Check(!Find(form, L"buttonGraph")->Enabled, "graph enabled before solving");
+            Check(!Find(form, L"buttonGraph")->Enabled, "graph enabled with empty coefficients");
             SetCoefficients(form, L"Linear", gcnew cli::array<String^>{L"2", L"-4"});
+            Control^ graph = Find(form, L"graphPanel");
+            Check(graph != nullptr && graph->FindForm() == form, "graph not embedded in main form");
+            Check(Find(form, L"buttonGraph")->Enabled, "live graph unavailable before solving");
+            auto flags = Reflection::BindingFlags::Instance | Reflection::BindingFlags::NonPublic;
+            auto coefficientData = graph->GetType()->GetField(L"coefficients_", flags);
+            auto rootData = graph->GetType()->GetField(L"realRoots_", flags);
+            auto scaleData = graph->GetType()->GetField(L"scaleY_", flags);
+            double scale = safe_cast<double>(scaleData->GetValue(graph));
+            Field(form, L"textBoxLinearA")->Text = L"3,5";
+            Check(safe_cast<cli::array<double>^>(coefficientData->GetValue(graph))[0] == 3.5,
+                  "coefficient edit not reflected in graph");
+            Check(safe_cast<double>(scaleData->GetValue(graph)) == scale, "live edit changed scale");
+            Field(form, L"textBoxLinearA")->Text = L"-";
+            Check(coefficientData->GetValue(graph) == nullptr, "invalid input left stale graph");
+            Field(form, L"textBoxLinearA")->Text = L"2";
             Click(form, L"buttonSolve");
             Check(result->Text->Contains(L"x1 = 2"), "linear result missing");
-            Check(!degree->Enabled && Field(form, L"textBoxLinearA")->ReadOnly, "input not locked");
+            Check(!Field(form, L"textBoxLinearA")->ReadOnly, "coefficients cannot be edited after solving");
             Check(Application::OpenForms[L"GraphForm"] == nullptr, "graph opened automatically");
             Click(form, L"buttonGraph");
-            Form^ graph = Application::OpenForms[L"GraphForm"];
-            Check(graph != nullptr && Find(graph, L"graphPanel") != nullptr, "separate graph missing");
-            graph->Close();
-            delete graph;
+            Check(Application::OpenForms[L"GraphForm"] == nullptr, "scale button opened separate graph");
+            Check(safe_cast<cli::array<double>^>(rootData->GetValue(graph))->Length == 1,
+                  "solved root not marked");
+            Field(form, L"textBoxLinearB")->Text = L"-6";
+            Check(degree->Enabled && Find(form, L"buttonSolve")->Visible, "edit did not allow recalculation");
+            Check(safe_cast<cli::array<double>^>(rootData->GetValue(graph))->Length == 0,
+                  "edit left stale root marker");
+            Click(form, L"buttonSolve");
+            Check(result->Text->Contains(L"x1 = 3"), "edited equation not recalculated");
             int oldLength = result->TextLength;
             Click(form, L"buttonReset");
             Check(result->TextLength == oldLength, "reset erased history");
@@ -295,13 +540,10 @@ namespace
             bitmap->Save(IO::Path::Combine(directory, L"history.png"));
             delete bitmap;
             Click(form, L"buttonGraph");
-            graph = Application::OpenForms[L"GraphForm"];
             bitmap = gcnew Bitmap(graph->Width, graph->Height);
             graph->DrawToBitmap(bitmap, Rectangle(0, 0, bitmap->Width, bitmap->Height));
             bitmap->Save(IO::Path::Combine(directory, L"graph.png"));
             delete bitmap;
-            graph->Close();
-            delete graph;
         }
         finally
         {
@@ -768,6 +1010,50 @@ int main()
                  delete dialog;
              }
          });
+    Test("live input matrix: all degrees, fields, invalid text and window sizes", LiveInputMatrix);
+    Test("analytical roots with very small and large coefficient scales", []
+    {
+        for (double scale : {1e-250, 1e-100, 1.0, 1e100, 1e250})
+        {
+            Roots(QuadraticEquation(), {scale, -5 * scale, 6 * scale}, {2, 3});
+            Roots(CubeEquation(), {scale, -6 * scale, 11 * scale, -6 * scale}, {1, 2, 3});
+            Roots(QuarticEquation(), {scale, -10 * scale, 35 * scale, -50 * scale, 24 * scale}, {1, 2, 3, 4});
+        }
+    });
+    Test("400 generated numerical equations of degrees two through five", []
+    {
+        mt19937 engine(1203);
+        uniform_real_distribution<double> jitter(-0.1, 0.1);
+        for (int degree = 2; degree <= 5; ++degree)
+        {
+            for (int test = 0; test < 100; ++test)
+            {
+                vector<double> coefficients{1};
+                vector<Complex> expected;
+                for (int i = 0; i < degree; ++i)
+                {
+                    double root = -2 + i * 1.1 + jitter(engine);
+                    expected.push_back(root);
+                    vector<double> next(coefficients.size() + 1, 0);
+                    for (size_t j = 0; j < coefficients.size(); ++j)
+                    {
+                        next[j] += coefficients[j];
+                        next[j + 1] -= root * coefficients[j];
+                    }
+                    coefficients = next;
+                }
+                Roots(BisectionSolver(Settings(-3, 4, 0.05)), coefficients, expected);
+            }
+        }
+    });
+    Test("maximum allowed numerical scan completes", []
+    {
+        Roots(BisectionSolver(Settings(0, 100000, 0.1)), {1, -50000}, {50000});
+        Reject([] { BisectionSolver solver(Settings(0, 100001, 0.1)); });
+    });
+    Test("graph zoom, pan, reset, empty and deferred resize", GraphInteraction);
+    Test("extreme finite root graph coordinates", ExtremeGraph);
+    Test("UI locales, errors, complex roots and 1000 live edit cycles", UIValidationAndStress);
     Test("form methods, results, reset, input and layouts", UIFlow);
     cout << passed << " passed, " << failed << " failed\n";
     if (failed == 0)

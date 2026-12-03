@@ -5,7 +5,7 @@
 #include "BisectionSolver.h"
 #include "CubeEquation.h"
 #include "EquationSolver.h"
-#include "GraphForm.h"
+#include "GraphPanel.h"
 #include "LinearEquation.h"
 #include "QuadraticEquation.h"
 #include "QuarticEquation.h"
@@ -91,8 +91,7 @@ namespace Project1
         System::Windows::Forms::Button^ buttonCompare;
         System::Windows::Forms::Button^ buttonGraph;
         System::Windows::Forms::FlowLayoutPanel^ panelActions;
-        cli::array<double>^ graphCoefficients;
-        cli::array<double>^ graphRoots;
+        PolynomialSolver::UI::GraphPanel^ graphPanel;
         bool hasSearchSettings = false;
         bool findAllRoots = false;
         int calculationNumber = 0;
@@ -781,6 +780,22 @@ namespace Project1
             panelHistory->Controls->Add(richTextBoxHistory);
             richTextBoxHistory->Dock = DockStyle::Fill;
             richTextBoxHistory->Font = gcnew Drawing::Font(L"Consolas", 10);
+            TableLayoutPanel^ layoutGraph = gcnew TableLayoutPanel();
+            layoutGraph->Dock = DockStyle::Fill;
+            layoutGraph->ColumnCount = 2;
+            layoutGraph->RowCount = 1;
+            layoutGraph->Margin = Windows::Forms::Padding(0);
+            layoutGraph->ColumnStyles->Add(gcnew ColumnStyle(SizeType::Percent, 40));
+            layoutGraph->ColumnStyles->Add(gcnew ColumnStyle(SizeType::Percent, 60));
+            layoutGraph->RowStyles->Add(gcnew RowStyle(SizeType::Percent, 100));
+            tableLayoutPanel1->Controls->Remove(panelHistory);
+            tableLayoutPanel1->Controls->Add(layoutGraph, 0, 3);
+            layoutGraph->Controls->Add(panelHistory, 0, 0);
+            graphPanel = gcnew PolynomialSolver::UI::GraphPanel();
+            graphPanel->Name = L"graphPanel";
+            graphPanel->Dock = DockStyle::Fill;
+            graphPanel->BorderStyle = Windows::Forms::BorderStyle::FixedSingle;
+            layoutGraph->Controls->Add(graphPanel, 1, 0);
             panelActions = gcnew FlowLayoutPanel();
             panelActions->Dock = DockStyle::Fill;
             panelActions->WrapContents = false;
@@ -795,11 +810,24 @@ namespace Project1
             panelActions->Controls->Add(buttonCompare);
             buttonGraph = gcnew Button();
             buttonGraph->Name = L"buttonGraph";
-            buttonGraph->Text = L"Построить график";
+            buttonGraph->Text = L"Сбросить масштаб";
             buttonGraph->Size = Drawing::Size(160, 30);
             buttonGraph->Enabled = false;
             buttonGraph->Click += gcnew EventHandler(this, &MyForm::buttonGraph_Click);
             panelActions->Controls->Add(buttonGraph);
+            cli::array<Panel^>^ panels =
+                gcnew cli::array<Panel^>{panelLinear, panelQuadratic, panelCube, panelQuartic, panelFifth};
+            for each (Panel^ panel in panels)
+            {
+                for each (Control^ control in panel->Controls)
+                {
+                    TextBox^ field = dynamic_cast<TextBox^>(control);
+                    if (field != nullptr)
+                    {
+                        field->TextChanged += gcnew EventHandler(this, &MyForm::Coefficient_TextChanged);
+                    }
+                }
+            }
             comboBoxMethod->SelectedIndex = 0;
             comboBoxDegree->SelectedIndex = 0;
             SetSolutionLocked(false);
@@ -855,13 +883,43 @@ namespace Project1
             panelInterval->Visible = true;
             tableLayoutPanel1->RowStyles[1]->Height = 132.0F;
             ClearGraphData();
+            UpdateGraph();
         }
 
         void ClearGraphData()
         {
-            graphCoefficients = nullptr;
-            graphRoots = nullptr;
+            graphPanel->ClearGraph();
             buttonGraph->Enabled = false;
+        }
+
+        void UpdateGraph()
+        {
+            if (comboBoxDegree->SelectedIndex < 0)
+            {
+                return;
+            }
+            cli::array<TextBox^>^ fields = CoefficientFields();
+            cli::array<double>^ coefficients = gcnew cli::array<double>(fields->Length);
+            for (int i = 0; i < fields->Length; ++i)
+            {
+                String^ text = fields[i]->Text->Trim()->Replace(L',', L'.');
+                double value;
+                if (!Double::TryParse(text, NumberStyles::Float, CultureInfo::InvariantCulture, value) ||
+                    Double::IsNaN(value) || Double::IsInfinity(value))
+                {
+                    ClearGraphData();
+                    return;
+                }
+                coefficients[i] = value;
+            }
+            graphPanel->SetPolynomial(coefficients, gcnew cli::array<double>(0));
+            buttonGraph->Enabled = true;
+        }
+
+        System::Void Coefficient_TextChanged(System::Object^, System::EventArgs^)
+        {
+            SetSolutionLocked(false);
+            UpdateGraph();
         }
 
         void AppendResult(String^ text)
@@ -895,11 +953,6 @@ namespace Project1
 
         void SetSolutionLocked(bool locked)
         {
-            cli::array<TextBox^>^ fields = CoefficientFields();
-            for (int i = 0; i < fields->Length; ++i)
-            {
-                fields[i]->ReadOnly = locked;
-            }
             comboBoxDegree->Enabled = !locked;
             comboBoxMethod->Enabled = !locked;
             buttonSearchSettings->Enabled = !locked;
@@ -1047,8 +1100,8 @@ namespace Project1
                     real->Add(root.real());
                 }
             }
-            graphCoefficients = coefficients;
-            graphRoots = real->ToArray();
+            graphPanel->SetPolynomial(coefficients, real->ToArray());
+            graphPanel->ResetView();
             buttonGraph->Enabled = true;
         }
 
@@ -1066,6 +1119,7 @@ namespace Project1
         {
             ClearGraphData();
             SetSolutionLocked(false);
+            UpdateGraph();
             CoefficientFields()[0]->Focus();
         }
 
@@ -1101,12 +1155,7 @@ namespace Project1
 
         System::Void buttonGraph_Click(System::Object^, System::EventArgs^)
         {
-            if (graphCoefficients == nullptr)
-            {
-                return;
-            }
-            GraphForm^ window = gcnew GraphForm(graphCoefficients, graphRoots);
-            window->Show(this);
+            graphPanel->ResetView();
         }
 
         System::Void buttonCompare_Click(System::Object^, System::EventArgs^)
