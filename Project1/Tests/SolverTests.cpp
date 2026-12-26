@@ -90,12 +90,11 @@ namespace
         }
     }
 
-    SearchSettings Settings(double left, double right, double step, double accuracy = 1e-9)
+    SearchSettings Settings(double left, double right, double accuracy = 1e-9)
     {
         SearchSettings settings;
         settings.left = left;
         settings.right = right;
-        settings.step = step;
         settings.findAll = true;
         settings.accuracy = accuracy;
         return settings;
@@ -404,6 +403,8 @@ namespace
             degree->SelectedIndex = 1;
             SetCoefficients(form, L"Quadratic", gcnew cli::array<String^>{L"1", L"0", L"1"});
             Click(form, L"buttonSolve");
+            Check(history->Text->Contains(L"·(0 − 1i)²") && history->Text->Contains(L"·(0 + 1i)²"),
+                  "complex roots not shown in substitution");
             Check(safe_cast<cli::array<double>^>(GraphValue(graph, L"realRoots_"))->Length == 0,
                   "complex roots marked on real graph");
             Field(form, L"textBoxQuadraticA")->Text = L"0";
@@ -483,6 +484,13 @@ namespace
                   Find(form, L"buttonGraph") == nullptr, "mouse-only zoom still has toolbar buttons");
             Click(form, L"buttonGraphSettings");
             Check(Find(form, L"graphSettings")->Visible, "graph settings did not expand");
+            auto graphLeft = Field(form, L"textBoxGraphLeft");
+            auto graphRight = Field(form, L"textBoxGraphRight");
+            auto graphBottom = Field(form, L"textBoxGraphBottom");
+            auto graphTop = Field(form, L"textBoxGraphTop");
+            Check(graphLeft->Top == graphRight->Top && graphBottom->Top == graphTop->Top &&
+                  graphLeft->Left == graphBottom->Left && graphRight->Left == graphTop->Left,
+                  "graph range fields do not align in rows and columns");
             Field(form, L"textBoxGraphLeft")->Text = L"-2";
             Field(form, L"textBoxGraphRight")->Text = L"2";
             Click(form, L"buttonApplyGraph");
@@ -520,7 +528,10 @@ namespace
                 auto toolbarButton = Find(form, L"buttonGraphSettings");
                 Check(toolbarButton->Right <= toolbarButton->Parent->ClientSize.Width, "graph settings button clipped");
                 auto apply = Find(form, L"buttonApplyGraph");
-                Check(apply->Bottom <= apply->Parent->ClientSize.Height, "apply range button clipped");
+                Check(apply->Right <= apply->Parent->ClientSize.Width &&
+                      apply->Bottom <= apply->Parent->ClientSize.Height, "apply range button clipped");
+                auto autoY = Find(form, L"checkBoxAutoY");
+                Check(autoY->Right <= autoY->Parent->ClientSize.Width, "automatic Y option clipped");
             }
             String^ directory = IO::Path::Combine(AppDomain::CurrentDomain->BaseDirectory, L"previews");
             IO::Directory::CreateDirectory(directory);
@@ -572,6 +583,7 @@ namespace
             Field(form, L"textBoxLinearA")->Text = L"2";
             Click(form, L"buttonSolve");
             Check(result->Text->Contains(L"x1 = 2"), "linear result missing");
+            Check(result->Text->Contains(L"P(x1) = (2)·(2) + (-4) ≈ 0"), "linear substitution missing");
             Check(!Field(form, L"textBoxLinearA")->ReadOnly, "coefficients cannot be edited after solving");
             Check(Application::OpenForms[L"GraphForm"] == nullptr, "graph opened automatically");
             Check(Application::OpenForms[L"GraphForm"] == nullptr, "scale button opened separate graph");
@@ -624,6 +636,7 @@ namespace
             Check(last->Contains(L"Аналитический метод") && last->Contains(L"Численный метод"),
                   "comparison missing one method");
             Check(last->Contains(L"x3"), "analytical comparison roots missing");
+            Check(last->IndexOf(L"P(x1)") < last->LastIndexOf(L"P(x1)"), "comparison missing substitution for one method");
             Click(form, L"buttonReset");
             EditSettings(form, L"0", L"4", L"0.000000000001", false);
             auto minimum = EditSettings(form, L"0", L"4", L"1e-9", false);
@@ -635,6 +648,15 @@ namespace
             oldLength = result->TextLength;
             Click(form, L"buttonSolve");
             Check(result->Text->Substring(oldLength)->Contains(L"x5"), "quintic roots missing");
+            Check(result->Text->Substring(oldLength)->Contains(L"P(x5)"), "quintic substitution missing");
+            Click(form, L"buttonClearHistory");
+            Check(result->TextLength == 0, "history was not cleared");
+            Check(Field(form, L"textBoxFifthA")->Text == L"1" &&
+                  safe_cast<cli::array<double>^>(rootData->GetValue(graph))->Length == 5,
+                  "clearing history changed coefficients or graph");
+            Click(form, L"buttonSolve");
+            Check(result->Text->StartsWith(L"Расчёт №1") && result->Text->Contains(L"P(x5)"),
+                  "solving after clearing did not start a new history");
             String^ directory = IO::Path::Combine(AppDomain::CurrentDomain->BaseDirectory, L"previews");
             IO::Directory::CreateDirectory(directory);
             Bitmap^ bitmap = gcnew Bitmap(form->Width, form->Height);
@@ -645,6 +667,22 @@ namespace
             graph->DrawToBitmap(bitmap, Rectangle(0, 0, bitmap->Width, bitmap->Height));
             bitmap->Save(IO::Path::Combine(directory, L"graph.png"));
             delete bitmap;
+
+            degree->SelectedIndex = 1;
+            EditSettings(form, L"0", L"0,2", L"1e-9", false);
+            SetCoefficients(form, L"Quadratic", gcnew cli::array<String^>{L"1", L"-0,06", L"0,0008"});
+            oldLength = result->TextLength;
+            Click(form, L"buttonCompare");
+            last = result->Text->Substring(oldLength);
+            Check(last->Contains(L"знак меняется с + на −") && last->Contains(L"знак меняется с − на +"),
+                  "comparison does not explain both close numerical roots");
+
+            SetCoefficients(form, L"Quadratic", gcnew cli::array<String^>{L"1", L"-0,25", L"0,015625"});
+            oldLength = result->TextLength;
+            Click(form, L"buttonCompare");
+            last = result->Text->Substring(oldLength);
+            Check(last->Contains(L"В точке разбиения") && last->Contains(L"производная равна нулю и P(x) ≈ 0"),
+                  "comparison does not explain the repeated root");
         }
         finally
         {
@@ -771,51 +809,52 @@ int main()
     Test("bisection all cubic roots",
          []
          {
-             Roots(BisectionSolver(Settings(0, 4, 0.3)), {1, -6, 11, -6}, {1, 2, 3});
+             Roots(BisectionSolver(Settings(0, 4)), {1, -6, 11, -6}, {1, 2, 3});
          });
     Test("bisection fifth five roots",
          []
          {
-             Roots(BisectionSolver(Settings(-3, 3, 0.23)), {1, 0, -5, 0, 4, 0}, {-2, -1, 0, 1, 2});
+             Roots(BisectionSolver(Settings(-3, 3)), {1, 0, -5, 0, 4, 0}, {-2, -1, 0, 1, 2});
          });
     Test("bisection same signs at full bounds",
          []
          {
-             Roots(BisectionSolver(Settings(-3, 3, 0.4)), {1, 0, -4}, {-2, 2});
+             Roots(BisectionSolver(Settings(-3, 3)), {1, 0, -4}, {-2, 2});
          });
     Test("bisection endpoint and duplicate node",
          []
          {
-             Roots(BisectionSolver(Settings(-1, 1, 0.5)), {1, 0, -1, 0}, {-1, 0, 1});
+             Roots(BisectionSolver(Settings(-1, 1)), {1, 0, -1, 0}, {-1, 0, 1});
          });
-    Test("bisection last partial interval",
+    Test("bisection root near the right boundary",
          []
          {
-             Roots(BisectionSolver(Settings(0, 1, 0.3)), {1, -0.95}, {0.95});
-         });
-    Test("bisection step larger than range",
-         []
-         {
-             Roots(BisectionSolver(Settings(0, 2, 100)), {1, -1}, {1});
+             Roots(BisectionSolver(Settings(0, 1)), {1, -0.95}, {0.95});
          });
     Test("bisection no real roots",
          []
          {
-             Check(BisectionSolver(Settings(-2, 2, 0.1)).Solve(Polynomial({1, 0, 1})).kind ==
+             Check(BisectionSolver(Settings(-2, 2)).Solve(Polynomial({1, 0, 1})).kind ==
                        SolutionKind::None,
                    "kind");
          });
-    Test("bisection even root limitation",
-         []
-         {
-             Check(BisectionSolver(Settings(-1, 1, 0.3)).Solve(Polynomial({1, 0, 0})).roots.empty(),
-                   "even root unexpectedly found");
-         });
+    Test("bisection finds repeated roots between former scan points", []
+    {
+        Roots(BisectionSolver(Settings(0, 0.2)), {1, -0.25, 0.015625}, {0.125});
+        Roots(BisectionSolver(Settings(0, 0.2)), {1, -0.375, 0.046875, -0.001953125}, {0.125});
+        Roots(BisectionSolver(Settings(0, 0.6)), {1, -0.6, 0.09}, {0.3});
+        Roots(BisectionSolver(Settings(-1, 2)), {1, -0.25, -0.734375, -0.0625, 0.05078125, -0.00390625},
+              {-0.5, 0.125, 1});
+    });
+    Test("a stationary point slightly above zero is not a root", []
+    {
+        Roots(BisectionSolver(Settings(0, 0.2, 1e-4)), {1, -0.25, 0.015625000001}, {});
+    });
     Test("bisection accuracy in x",
          []
          {
              const double root =
-                 BisectionSolver(Settings(1, 2, 1, 1e-7)).Solve(Polynomial({1, 0, -2})).roots[0].real();
+                 BisectionSolver(Settings(1, 2, 1e-7)).Solve(Polynomial({1, 0, -2})).roots[0].real();
              Check(abs(root - sqrt(2.0)) <= 1e-7, "accuracy");
          });
     Test("invalid coefficients",
@@ -848,12 +887,12 @@ int main()
              Reject(
                  []
                  {
-                     BisectionSolver s(Settings(1, 1, 0.1));
+                     BisectionSolver s(Settings(1, 1));
                  });
              Reject(
                  []
                  {
-                     BisectionSolver s(Settings(2, 1, 0.1));
+                     BisectionSolver s(Settings(2, 1));
                  });
              Reject(
                  []
@@ -868,27 +907,7 @@ int main()
              Reject(
                  []
                  {
-                     BisectionSolver s(Settings(0, 1, 0.1, 0));
-                 });
-             Reject(
-                 []
-                 {
-                     BisectionSolver s(Settings(0, 1, 0.1, -1));
-                 });
-             Reject(
-                 []
-                 {
-                     BisectionSolver s(Settings(0, 1, 1e-9));
-                 });
-             Reject(
-                 []
-                 {
-                     BisectionSolver s(Settings(0, 1, numeric_limits<double>::quiet_NaN()));
-                 });
-             Reject(
-                 []
-                 {
-                     BisectionSolver s(Settings(0, numeric_limits<double>::infinity(), 1));
+                     BisectionSolver s(Settings(0, numeric_limits<double>::infinity()));
                  });
          });
     Test("overflow is reported",
@@ -897,7 +916,7 @@ int main()
              Reject(
                  []
                  {
-                     BisectionSolver(Settings(1e100, 2e100, 1e100)).Solve(Polynomial({1e300, 1, 1}));
+                     BisectionSolver(Settings(1e100, 2e100)).Solve(Polynomial({1e300, 1, 1}));
                  });
          });
     Test("wrong solver degree",
@@ -987,14 +1006,14 @@ int main()
              Reject(
                  []
                  {
-                     BisectionSolver(Settings(1, 2, 1, 1e-30)).Solve(Polynomial({1, 0, -2}));
+                     BisectionSolver(Settings(1, 2, 1e-30)).Solve(Polynomial({1, 0, -2}));
                  });
          });
     Test("bisection coarse accuracy warns on substitution",
          []
          {
              Polynomial polynomial({1, -0.1});
-             Solution result = BisectionSolver(Settings(0, 2, 2, 1)).Solve(polynomial);
+             Solution result = BisectionSolver(Settings(0, 2, 1)).Solve(polynomial);
              VerifySolution(polynomial, result);
              Check(!result.verified && result.roots.size() == 1, "coarse root did not warn");
          });
@@ -1004,12 +1023,12 @@ int main()
              Reject(
                  []
                  {
-                     BisectionSolver s(Settings(0, 1, 0.1, numeric_limits<double>::infinity()));
+                     BisectionSolver s(Settings(0, 1, numeric_limits<double>::infinity()));
                  });
              Reject(
                  []
                  {
-                     BisectionSolver s(Settings(numeric_limits<double>::quiet_NaN(), 1, 1));
+                     BisectionSolver s(Settings(numeric_limits<double>::quiet_NaN(), 1));
                  });
              Reject(
                  []
@@ -1045,28 +1064,26 @@ int main()
          });
     Test("single bisection without scan", []
     {
-        SearchSettings settings = Settings(1, 2, 0);
+        SearchSettings settings = Settings(1, 2);
         settings.findAll = false;
         Roots(BisectionSolver(settings), {1, 0, -2}, {sqrt(2.0)});
     });
     Test("single bisection endpoint", []
     {
-        SearchSettings settings = Settings(1, 3, 0);
+        SearchSettings settings = Settings(1, 3);
         settings.findAll = false;
         Roots(BisectionSolver(settings), {1, -1}, {1});
     });
-    Test("single bisection rejects same signs", []
+    Test("single mode finds the first root even when endpoint signs match", []
     {
-        Reject([]
-        {
-            SearchSettings settings = Settings(-2, 2, 0.1);
-            settings.findAll = false;
-            BisectionSolver(settings).Solve(Polynomial({1, 0, -1}));
-        });
+        SearchSettings settings = Settings(-2, 2);
+        settings.findAll = false;
+        Roots(BisectionSolver(settings), {1, 0, -1}, {-1});
+        Roots(BisectionSolver(settings), {1, -0.25, 0.015625}, {0.125});
     });
     Test("single bisection returns one of several roots", []
     {
-        SearchSettings settings = Settings(0, 4, 0.1);
+        SearchSettings settings = Settings(0, 4);
         settings.findAll = false;
         Solution result = BisectionSolver(settings).Solve(Polynomial({1, -6, 11, -6}));
         Check(result.roots.size() == 1, "single mode returned several roots");
@@ -1079,13 +1096,6 @@ int main()
             BisectionSolver solver(settings);
         });
     });
-    Test("single bisection ignores scan interval limit",
-         []
-         {
-             SearchSettings settings = Settings(0, 1000000, 0.1);
-             settings.findAll = false;
-             Roots(BisectionSolver(settings), {1, -500000}, {500000});
-         });
     Test("empty interval field rejected",
          []
          {
@@ -1143,14 +1153,41 @@ int main()
                     }
                     coefficients = next;
                 }
-                Roots(BisectionSolver(Settings(-3, 4, 0.05)), coefficients, expected);
+                Roots(BisectionSolver(Settings(-3, 4)), coefficients, expected);
             }
         }
     });
-    Test("maximum allowed numerical scan completes", []
+    Test("analytical and numerical roots agree with known roots", []
     {
-        Roots(BisectionSolver(Settings(0, 100000, 0.1)), {1, -50000}, {50000});
-        Reject([] { BisectionSolver solver(Settings(0, 100001, 0.1)); });
+        const vector<double> linear{1, 2};
+        const vector<double> quadratic{1, 1.7, -0.6};
+        const vector<double> cubic{1, 0.2, -3.15, 0.9};
+        const vector<double> quartic{1, -2.1, -3.61, 8.145, -2.07};
+        const vector<double> quintic{1, -0.7, -6.55, 3.091, 9.333, -2.898};
+        const BisectionSolver allRoots(Settings(-3.03, 3.07, 1e-10));
+
+        Roots(LinearEquation(), linear, {-2});
+        Roots(allRoots, linear, {-2});
+        Roots(QuadraticEquation(), quadratic, {-2, 0.3});
+        Roots(allRoots, quadratic, {-2, 0.3});
+        Roots(CubeEquation(), cubic, {-2, 0.3, 1.5});
+        Roots(allRoots, cubic, {-2, 0.3, 1.5});
+        Roots(QuarticEquation(), quartic, {-2, 0.3, 1.5, 2.3});
+        Roots(allRoots, quartic, {-2, 0.3, 1.5, 2.3});
+        Roots(allRoots, quintic, {-2, -1.4, 0.3, 1.5, 2.3});
+
+        SearchSettings singleRoot = Settings(0.1, 0.6, 1e-10);
+        singleRoot.findAll = false;
+        Roots(BisectionSolver(singleRoot), quintic, {0.3}, singleRoot.accuracy);
+    });
+    Test("bisection finds both close roots", []
+    {
+        Roots(BisectionSolver(Settings(0, 0.2, 1e-12)), {1, -0.06, 0.0008}, {0.02, 0.04}, 1e-11);
+        Roots(BisectionSolver(Settings(0.9, 1.1, 1e-10)), {1, -2, 0.999999999999}, {0.999999, 1.000001}, 1e-9);
+    });
+    Test("bisection handles a wide interval", []
+    {
+        Roots(BisectionSolver(Settings(0, 1000000)), {1, -500000}, {500000});
     });
     Test("graph zoom, pan, reset, empty and deferred resize", GraphInteraction);
     Test("extreme finite root graph coordinates", ExtremeGraph);

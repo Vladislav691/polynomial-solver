@@ -22,46 +22,96 @@ namespace PolynomialSolver
                 throw gcnew System::ArgumentException(
                     L"Численный поиск требует ненулевой старший коэффициент.");
             }
-            if (!settings_.findAll)
+            return FindRoots(polynomial, settings_.findAll, settings_.accuracy);
+        }
+
+    private:
+        SearchSettings settings_;
+
+        vector<double> CriticalPoints(const Polynomial& polynomial) const
+        {
+            const int degree = polynomial.Degree();
+            if (degree == 1)
             {
-                return SolveOne(polynomial);
+                return {};
             }
+
+            const vector<double>& coefficients = polynomial.Coefficients();
+            if (degree == 2)
+            {
+                const double point = (-coefficients[1] / 2) / coefficients[0];
+                if (point > settings_.left && point < settings_.right)
+                {
+                    return {point};
+                }
+                return {};
+            }
+
+            double scale = 1;
+            for (int i = 0; i < degree; ++i)
+            {
+                if (abs(coefficients[i]) > numeric_limits<double>::max() / degree)
+                {
+                    scale = 1.0 / degree;
+                    break;
+                }
+            }
+            vector<double> derivative;
+            for (int i = 0; i < degree; ++i)
+            {
+                derivative.push_back(coefficients[i] * (scale * (degree - i)));
+            }
+
+            // Точки разбиения уточняем до предела double, независимо от точности корней.
+            Solution stationary = FindRoots(Polynomial(derivative), true, 0);
+            vector<double> points;
+            for (Complex root : stationary.roots)
+            {
+                if (root.real() > settings_.left && root.real() < settings_.right)
+                {
+                    points.push_back(root.real());
+                }
+            }
+            return points;
+        }
+
+        Solution FindRoots(const Polynomial& polynomial, bool findAll, double accuracy) const
+        {
             Solution result;
             double left = settings_.left;
             double leftValue = CheckedValue(polynomial, left);
             if (leftValue == 0)
             {
-                AddRoot(result, left);
-            }
-            int count = static_cast<int>(ceil((settings_.right - settings_.left) / settings_.step));
-            if (count < 1)
-            {
-                count = 1;
-            }
-            for (int i = 1; i <= count; ++i)
-            {
-                double right = settings_.right;
-                if (i != count)
+                AddRoot(result, left, {RootSearchKind::Boundary, left, left});
+                if (!findAll)
                 {
-                    right = settings_.left + i * settings_.step;
-                    if (right > settings_.right)
-                    {
-                        right = settings_.right;
-                    }
+                    return result;
                 }
-                if (right <= left)
+            }
+
+            vector<double> points = CriticalPoints(polynomial);
+            points.push_back(settings_.right);
+            for (double right : points)
+            {
+                double rightValue = CheckedValue(polynomial, right);
+                const bool atBoundary = right == settings_.right;
+                if (!atBoundary && abs(rightValue) <= EvaluationRoundoff(polynomial, right))
                 {
-                    throw gcnew System::InvalidOperationException(
-                        L"Шаг поиска меньше разрешения double в этом диапазоне.");
+                    rightValue = 0;
                 }
-                const double rightValue = CheckedValue(polynomial, right);
                 if (OppositeSigns(leftValue, rightValue))
                 {
-                    AddRoot(result, Refine(polynomial, left, right));
+                    double root = Refine(polynomial, left, right, leftValue, accuracy);
+                    AddRoot(result, root, {RootSearchKind::SignChange, left, right, leftValue > 0});
                 }
-                if (rightValue == 0)
+                else if (rightValue == 0)
                 {
-                    AddRoot(result, right);
+                    RootSearchKind kind = atBoundary ? RootSearchKind::Boundary : RootSearchKind::CriticalPoint;
+                    AddRoot(result, right, {kind, right, right});
+                }
+                if (!findAll && !result.roots.empty())
+                {
+                    break;
                 }
                 left = right;
                 leftValue = rightValue;
@@ -73,36 +123,25 @@ namespace PolynomialSolver
             return result;
         }
 
-    private:
-        SearchSettings settings_;
-
-        Solution SolveOne(const Polynomial& polynomial) const
+        static double EvaluationRoundoff(const Polynomial& polynomial, double x)
         {
-            double leftValue = CheckedValue(polynomial, settings_.left);
-            double rightValue = CheckedValue(polynomial, settings_.right);
-            Solution result;
-            if (leftValue == 0)
+            // Оценка округления схемы Горнера для проверки P(x) в корне производной.
+            const double errorFactor = polynomial.Degree() * numeric_limits<double>::epsilon();
+            double bound = 0;
+            for (double coefficient : polynomial.Coefficients())
             {
-                AddRoot(result, settings_.left);
+                bound = bound * abs(x) + errorFactor * abs(coefficient);
             }
-            else if (rightValue == 0)
+            if (!isfinite(bound))
             {
-                AddRoot(result, settings_.right);
+                throw gcnew System::OverflowException(L"Переполнение при оценке значения полинома.");
             }
-            else if (OppositeSigns(leftValue, rightValue))
-            {
-                AddRoot(result, Refine(polynomial, settings_.left, settings_.right));
-            }
-            else
-            {
-                throw gcnew System::ArgumentException(
-                    L"На границах нет смены знака. Укажите другой интервал или включите поиск всех корней.");
-            }
-            return result;
+            return bound;
         }
-        double Refine(const Polynomial& polynomial, double left, double right) const
+
+        static double Refine(const Polynomial& polynomial, double left, double right,
+                             double leftValue, double accuracy)
         {
-            double leftValue = CheckedValue(polynomial, left);
             while (true)
             {
                 const double middle = left / 2 + right / 2;
@@ -111,12 +150,16 @@ namespace PolynomialSolver
                 {
                     return middle;
                 }
-                if (right / 2 - left / 2 <= settings_.accuracy)
+                if (right / 2 - left / 2 <= accuracy)
                 {
                     return middle;
                 }
                 if (middle == left || middle == right)
                 {
+                    if (accuracy == 0)
+                    {
+                        return abs(leftValue) <= abs(CheckedValue(polynomial, right)) ? left : right;
+                    }
                     throw gcnew System::InvalidOperationException(
                         L"Заданная точность недостижима в double. Увеличьте допустимую погрешность.");
                 }
@@ -132,11 +175,12 @@ namespace PolynomialSolver
             }
         }
 
-        static void AddRoot(Solution& result, double root)
+        static void AddRoot(Solution& result, double root, RootSearchStep step)
         {
             if (result.roots.empty() || result.roots.back().real() != root)
             {
                 result.roots.push_back(Complex(root, 0));
+                result.searchSteps.push_back(step);
             }
         }
 

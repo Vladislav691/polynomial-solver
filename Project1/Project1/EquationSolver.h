@@ -17,11 +17,27 @@ namespace PolynomialSolver
         Infinite
     };
 
+    enum class RootSearchKind
+    {
+        Boundary,
+        CriticalPoint,
+        SignChange
+    };
+
+    struct RootSearchStep
+    {
+        RootSearchKind kind;
+        double left;
+        double right;
+        bool leftPositive = false;
+    };
+
     struct Solution
     {
         SolutionKind kind = SolutionKind::Finite;
         vector<Complex> roots;
         bool verified = false;
+        vector<RootSearchStep> searchSteps;
     };
 
     class EquationSolver

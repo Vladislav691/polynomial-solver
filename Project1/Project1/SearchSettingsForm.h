@@ -100,14 +100,14 @@ namespace Project1
             this->buttonCancel = (gcnew System::Windows::Forms::Button());
             this->checkBoxFindAll = gcnew System::Windows::Forms::CheckBox();
             this->checkBoxFindAll->Name = L"checkBoxFindAll";
-            this->checkBoxFindAll->Text = L"Искать несколько корней на интервале";
+            this->checkBoxFindAll->Text = L"Искать все корни на интервале";
             this->checkBoxFindAll->AutoSize = true;
             this->checkBoxFindAll->Location = System::Drawing::Point(12, 143);
             this->checkBoxFindAll->TabIndex = 6;
             System::Windows::Forms::Label^ hint = gcnew System::Windows::Forms::Label();
-            hint->Text = L"Бисекция может пропустить кратные и близкие корни.";
+            hint->Text = L"Проверяются границы и точки, где производная равна нулю.";
             hint->Location = System::Drawing::Point(12, 168);
-            hint->Size = System::Drawing::Size(360, 30);
+            hint->Size = System::Drawing::Size(360, 20);
             this->Controls->Add(hint);
             this->Controls->Add(this->checkBoxFindAll);
             this->SuspendLayout();
@@ -117,18 +117,20 @@ namespace Project1
                                                               System::Drawing::FontStyle::Regular,
                                                               System::Drawing::GraphicsUnit::Point,
                                                               static_cast<System::Byte>(204)));
-            this->label1->Location = System::Drawing::Point(12, 26);
+            this->label1->Location = System::Drawing::Point(12, 25);
             this->label1->Name = L"label1";
             this->label1->Size = System::Drawing::Size(107, 16);
             this->label1->TabIndex = 0;
             this->label1->Text = L"Левая граница:";
-            this->textBoxLeft->Location = System::Drawing::Point(131, 22);
+            this->textBoxLeft->Location = System::Drawing::Point(143, 22);
+            this->textBoxLeft->TextAlign = System::Windows::Forms::HorizontalAlignment::Right;
             this->textBoxLeft->Name = L"textBoxLeft";
-            this->textBoxLeft->Size = System::Drawing::Size(233, 20);
+            this->textBoxLeft->Size = System::Drawing::Size(221, 20);
             this->textBoxLeft->TabIndex = 1;
-            this->textBoxRight->Location = System::Drawing::Point(131, 64);
+            this->textBoxRight->Location = System::Drawing::Point(143, 64);
+            this->textBoxRight->TextAlign = System::Windows::Forms::HorizontalAlignment::Right;
             this->textBoxRight->Name = L"textBoxRight";
-            this->textBoxRight->Size = System::Drawing::Size(233, 20);
+            this->textBoxRight->Size = System::Drawing::Size(221, 20);
             this->textBoxRight->TabIndex = 3;
             this->label2->AutoSize = true;
             this->label2->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
@@ -136,14 +138,15 @@ namespace Project1
                                                               System::Drawing::FontStyle::Regular,
                                                               System::Drawing::GraphicsUnit::Point,
                                                               static_cast<System::Byte>(204)));
-            this->label2->Location = System::Drawing::Point(12, 68);
+            this->label2->Location = System::Drawing::Point(12, 67);
             this->label2->Name = L"label2";
             this->label2->Size = System::Drawing::Size(116, 16);
             this->label2->TabIndex = 2;
             this->label2->Text = L"Правая граница:";
-            this->textBoxAccuracy->Location = System::Drawing::Point(131, 106);
+            this->textBoxAccuracy->Location = System::Drawing::Point(143, 106);
+            this->textBoxAccuracy->TextAlign = System::Windows::Forms::HorizontalAlignment::Right;
             this->textBoxAccuracy->Name = L"textBoxAccuracy";
-            this->textBoxAccuracy->Size = System::Drawing::Size(233, 20);
+            this->textBoxAccuracy->Size = System::Drawing::Size(221, 20);
             this->textBoxAccuracy->TabIndex = 5;
             this->label3->AutoSize = true;
             this->label3->Font = (gcnew System::Drawing::Font(L"Microsoft Sans Serif",
@@ -151,7 +154,7 @@ namespace Project1
                                                               System::Drawing::FontStyle::Regular,
                                                               System::Drawing::GraphicsUnit::Point,
                                                               static_cast<System::Byte>(204)));
-            this->label3->Location = System::Drawing::Point(12, 110);
+            this->label3->Location = System::Drawing::Point(12, 109);
             this->label3->Name = L"label3";
             this->label3->Size = System::Drawing::Size(72, 16);
             this->label3->TabIndex = 4;
